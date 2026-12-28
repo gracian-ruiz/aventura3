@@ -36,55 +36,55 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
 
             <div>
-                <label class="block text-gray-700 font-semibold mb-2">
+                <label for="nombre" class="block text-gray-700 font-semibold mb-2">
                     Nombre / Name
                 </label>
-                <input type="text" name="nombre" value="{{ old('nombre') }}" class="w-full px-4 py-2 border rounded-md" required>
+                <input type="text" id="nombre" name="nombre" value="{{ old('nombre') }}" class="w-full px-4 py-2 border rounded-md" required>
             </div>
 
             <div>
-                <label class="block text-gray-700 font-semibold mb-2">
+                <label for="apellido" class="block text-gray-700 font-semibold mb-2">
                     Apellidos / Surname
                 </label>
-                <input type="text" name="apellido" value="{{ old('apellido') }}" class="w-full px-4 py-2 border rounded-md" required>
+                <input type="text" id="apellido" name="apellido" value="{{ old('apellido') }}" class="w-full px-4 py-2 border rounded-md" required>
             </div>
 
             <div>
-                <label class="block text-gray-700 font-semibold mb-2">
+                <label for="email" class="block text-gray-700 font-semibold mb-2">
                     Correo electrónico / Email
                 </label>
-                <input type="email" name="email" value="{{ old('email') }}" class="w-full px-4 py-2 border rounded-md" required>
+                <input type="email" id="email" name="email" value="{{ old('email') }}" class="w-full px-4 py-2 border rounded-md" required>
             </div>
 
             <div>
-                <label class="block text-gray-700 font-semibold mb-2">
+                <label for="telefono" class="block text-gray-700 font-semibold mb-2">
                     Teléfono / Phone
                 </label>
-                <input type="text" name="telefono" value="{{ old('telefono') }}" class="w-full border px-4 py-2 rounded-md" placeholder="Ejemplo / Example: 612345678" required>
+                <input type="text" id="telefono" name="telefono" value="{{ old('telefono') }}" class="w-full border px-4 py-2 rounded-md" placeholder="Ejemplo / Example: 612345678" required>
             </div>
 
             <div>
-                <label class="block text-gray-700 font-semibold mb-2">
+                <label for="dni" class="block text-gray-700 font-semibold mb-2">
                     DNI / ID Number
                 </label>
-                <input type="text" name="dni" value="{{ old('dni') }}" class="w-full px-4 py-2 border rounded-md" required>
+                <input type="text" id="dni" name="dni" value="{{ old('dni') }}" class="w-full px-4 py-2 border rounded-md" required>
             </div>
 
             <div>
-                <label class="block text-gray-700 font-semibold mb-2">
+                <label for="direccion" class="block text-gray-700 font-semibold mb-2">
                     Dirección / Address
                 </label>
-                <input type="text" name="direccion" value="{{ old('direccion') }}" class="w-full px-4 py-2 border rounded-md" required>
+                <input type="text" id="direccion" name="direccion" value="{{ old('direccion') }}" class="w-full px-4 py-2 border rounded-md" required>
             </div>
         </div>
 
         <!-- Imágenes DNI -->
         <div class="mb-6">
-            <label class="block text-gray-700 font-semibold mb-2">
+            <label for="imagenes_dni" class="block text-gray-700 font-semibold mb-2">
                 Imágenes del DNI / ID Photos (you can upload several)
             </label>
 
-            <input type="file" name="imagenes_dni[]" accept="image/*" multiple
+            <input type="file" id="imagenes_dni" name="imagenes_dni[]" accept="image/*" multiple
                    class="w-full border px-4 py-2 rounded-md bg-gray-50 cursor-pointer" required>
 
             <p class="text-sm text-gray-600 mt-1">
@@ -95,10 +95,10 @@
 
         <!-- Observaciones -->
         <div class="mb-4">
-            <label class="block text-gray-700 font-semibold mb-2">
+            <label for="observaciones" class="block text-gray-700 font-semibold mb-2">
                 Observaciones / Notes
             </label>
-            <textarea name="observaciones" rows="4" class="w-full px-4 py-2 border rounded-md">{{ old('observaciones') }}</textarea>
+            <textarea id="observaciones" name="observaciones" rows="4" class="w-full px-4 py-2 border rounded-md">{{ old('observaciones') }}</textarea>
         </div>
 
         <!-- Bicicletas -->
@@ -126,7 +126,7 @@
                         <label class="block text-gray-700 mb-1">
                             Talla / Size
                         </label>
-                        <select name="bicicletas[0][talla]" class="w-full border rounded-md">
+                        <select name="bicicletas[0][talla]" aria-label="Talla / Size" class="w-full border rounded-md">
                             <option value="">Selecciona / Select</option>
                             <option value="XSS">Niño / Child</option>
                             <option value="XS">XS (145–160 cm)</option>
@@ -142,7 +142,7 @@
                         <label class="block text-gray-700 mb-1">
                             Tipo / Type
                         </label>
-                        <select name="bicicletas[0][tipo]" class="w-full border rounded-md">
+                        <select name="bicicletas[0][tipo]" aria-label="Tipo / Type" class="w-full border rounded-md">
                             <option value="">{{ __('messages.select_type') }}</option>
                             <option value="mtb26">MTB 26</option>
                             <option value="mtb29">MTB 29</option>
@@ -160,7 +160,7 @@
                         <label class="block text-gray-700 mb-1">
                             Cantidad / Quantity
                         </label>
-                        <select name="bicicletas[0][cantidad]" class="w-full border rounded-md">
+                        <select name="bicicletas[0][cantidad]" aria-label="Cantidad / Quantity" class="w-full border rounded-md">
                             <option value="">Selecciona / Select</option>
                             @for($i=1;$i<=6;$i++)
                                 <option value="{{ $i }}">{{ $i }}</option>
@@ -174,13 +174,13 @@
                         <label class="block text-gray-700 mb-1">
                             Fecha inicio / Start date
                         </label>
-                        <input type="date" name="bicicletas[0][fecha_inicio]" class="w-full border-gray-300 rounded-md shadow-sm">
+                        <input type="date" name="bicicletas[0][fecha_inicio]" aria-label="Fecha inicio / Start date" class="w-full border-gray-300 rounded-md shadow-sm">
                     </div>
                     <div>
                         <label class="block text-gray-700 mb-1">
                             Fecha fin / End date
                         </label>
-                        <input type="date" name="bicicletas[0][fecha_fin]" class="w-full border-gray-300 rounded-md shadow-sm">
+                        <input type="date" name="bicicletas[0][fecha_fin]" aria-label="Fecha fin / End date" class="w-full border-gray-300 rounded-md shadow-sm">
                     </div>
                 </div>
 
@@ -233,9 +233,9 @@
             </div>
 
             <div class="mt-4 flex items-center justify-center gap-3">
-                <input type="checkbox" name="acepta_condiciones" required
+                <input type="checkbox" id="acepta_condiciones" name="acepta_condiciones" required
                     class="h-5 w-5 text-green-500 border-gray-300 rounded focus:ring-2 focus:ring-green-400">
-                <label class="text-gray-700 text-sm leading-tight">
+                <label for="acepta_condiciones" class="text-gray-700 text-sm leading-tight">
                     Acepto las condiciones / I accept the terms
                 </label>
             </div>

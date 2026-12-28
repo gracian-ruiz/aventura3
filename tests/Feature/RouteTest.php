@@ -17,12 +17,13 @@ class RouteTest extends TestCase
     /** @test */
     public function la_ruta_dashboard_responde_correctamente()
     {
-        $user = User::factory()->create();
+        // "Inicio" lleva a cada uno a su pantalla de trabajo
+        foreach (['admin' => '/presupuestos', 'taller' => '/mecanico', 'user' => '/miperfil'] as $role => $destino) {
+            $this->actingAs(User::factory()->create(['role' => $role]));
 
-        $response = $this->actingAs($user)->get('/dashboard');
-
-        $response->assertStatus(200);
-        $response->assertSee('Dashboard'); // Ajusta según el contenido de la vista
+            $this->get('/dashboard')->assertRedirect('/');
+            $this->get('/')->assertRedirect($destino);
+        }
     }
 
     /** @test */

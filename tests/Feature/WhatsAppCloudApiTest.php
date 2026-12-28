@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class WhatsAppCloudApiTest extends TestCase
@@ -131,8 +130,6 @@ class WhatsAppCloudApiTest extends TestCase
     /** @test */
     public function el_webhook_guarda_mensajes_entrantes_en_el_inbox()
     {
-        Log::spy();
-
         $payload = [
             'object' => 'whatsapp_business_account',
             'entry' => [[

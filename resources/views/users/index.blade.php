@@ -8,7 +8,7 @@
     <div class="app-toolbar">
         <form method="GET" action="{{ route('users.index') }}" class="mb-2">
             <div class="app-search-row">
-                <input type="text" name="search" value="{{ request('search') }}" 
+                <input type="search" name="search" aria-label="Buscar" value="{{ request('search') }}" 
                     placeholder="Buscar usuario por nombre o email..."
                     class="app-search-input sm:flex-1">
 

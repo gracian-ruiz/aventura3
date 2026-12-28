@@ -63,7 +63,7 @@
                             PDF enviado: {{ $documentFilename }}
                         </a>
                         <div class="mt-2 overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-inner">
-                            <iframe src="{{ $documentUrl }}" class="h-72 w-full" title="Vista previa PDF"></iframe>
+                            <iframe loading="lazy" src="{{ $documentUrl }}" class="h-72 w-full" title="Vista previa PDF"></iframe>
                         </div>
                     @elseif($showDocument)
                         <div class="mb-2 inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-600">

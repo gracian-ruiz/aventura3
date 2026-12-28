@@ -38,6 +38,10 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     const refreshUnreadStatus = async function () {
+        if (document.hidden) {
+            return;
+        }
+
         try {
             const url = new URL(endpoint, window.location.origin);
             url.searchParams.set('_t', Date.now().toString());
@@ -61,7 +65,8 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
 
-    refreshUnreadStatus();
-    setInterval(refreshUnreadStatus, 5000);
+    // Al cargar, el menú ya trae el aviso puesto
+    document.addEventListener('visibilitychange', refreshUnreadStatus);
+    setInterval(refreshUnreadStatus, 30000);
 });
 </script>

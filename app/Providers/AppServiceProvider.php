@@ -23,24 +23,22 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        View::composer('*', function ($view) {
-            $notificaciones = Alquiler::where('notificacion', true)->count();
-            $hasUnreadWhatsApp = false;
+        // Avisos del menú. Solo donde se usan: con '*' se repetían estas consultas en cada trozo de página.
+        View::composer('components.app-nav', function ($view) {
+            $view->with('notificaciones', Alquiler::where('notificacion', true)->count());
+        });
 
-            if (Schema::hasTable('whatsapp_messages')) {
-                $hasUnreadWhatsApp = WhatsAppMessage::query()
-                    ->where('direction', 'inbound')
-                    ->where(function ($query) {
-                        $query->where('is_read', false)
-                            ->orWhereNull('is_read')
-                            ->orWhereNull('read_at');
-                    })
-                    ->exists();
-            }
+        View::composer('layouts.navigation', function ($view) {
+            $hayMensajes = Schema::hasTable('whatsapp_messages') && WhatsAppMessage::query()
+                ->where('direction', 'inbound')
+                ->where(function ($query) {
+                    $query->where('is_read', false)
+                        ->orWhereNull('is_read')
+                        ->orWhereNull('read_at');
+                })
+                ->exists();
 
-
-            $view->with('notificaciones', $notificaciones);
-            $view->with('hasUnreadWhatsApp', $hasUnreadWhatsApp);
+            $view->with('hasUnreadWhatsApp', $hayMensajes);
         });
     }
 }

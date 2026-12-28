@@ -14,7 +14,7 @@
         <!-- Formulario de búsqueda -->
         <form method="GET" action="{{ route('alquileres.finalizado') }}" class="mb-4">
             <div class="flex justify-between">
-                <input type="text" name="search" value="{{ request('search') }}" 
+                <input type="search" name="search" aria-label="Buscar" value="{{ request('search') }}" 
                     placeholder="Buscar usuario de alquiler por nombre o teléfono..."
                     class="border px-4 py-2 rounded-md w-2/3">
     

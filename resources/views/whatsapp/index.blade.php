@@ -9,7 +9,7 @@
         </div>
 
         <form method="GET" class="w-full sm:w-96">
-            <input type="search" name="search" value="{{ $search }}" placeholder="Buscar por teléfono, nombre o mensaje"
+            <input type="search" name="search" aria-label="Buscar" value="{{ $search }}" placeholder="Buscar por teléfono, nombre o mensaje"
                 class="w-full rounded-xl border-gray-300 shadow-sm focus:border-green-500 focus:ring-green-500">
         </form>
     </div>
@@ -47,7 +47,10 @@
                         <p class="mt-2 text-sm text-gray-600 line-clamp-2">
                             {{ $conversation['last_message']->body ?? 'Sin contenido' }}
                         </p>
-                        <p class="mt-2 text-xs text-gray-400">
+                        @if($conversation['delivery_failed'])
+                            <p class="mt-1 text-sm font-semibold text-red-700">No se pudo entregar</p>
+                        @endif
+                        <p class="mt-2 text-xs text-gray-500">
                             {{ optional($conversation['last_message']->received_at ?? $conversation['last_message']->sent_at)->format('d/m/Y H:i') }}
                         </p>
                     </a>

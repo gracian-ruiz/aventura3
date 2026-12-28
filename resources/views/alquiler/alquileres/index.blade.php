@@ -15,7 +15,7 @@
     <div class="app-toolbar">
         <form method="GET" action="{{ route('alquileres.index') }}" class="mb-2">
             <div class="app-search-row">
-                <input type="text" name="search" value="{{ request('search') }}" 
+                <input type="search" name="search" aria-label="Buscar" value="{{ request('search') }}" 
                     placeholder="Buscar usuario de alquiler por nombre o teléfono..."
                     class="app-search-input sm:flex-1">
 

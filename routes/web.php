@@ -64,7 +64,14 @@ Route::get('/', function () {
 });
 
 
+// "Inicio" lleva a cada uno a su pantalla de trabajo
 Route::get('/dashboard', function () {
+    if (in_array(auth()->user()->role, ['admin', 'taller', 'mecanico', 'user', 'premium'], true)) {
+        session()->reflash();
+
+        return redirect('/');
+    }
+
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
@@ -86,13 +93,6 @@ Route::get('lang/{lang}', function ($lang) {
 // 👇 Mantén esto al final
 require __DIR__ . '/auth.php';
 
-
-
-Route::middleware(['auth', 'admin'])->group(function () {
-    Route::get('/admin', function () {
-        return view('admin.dashboard');
-    })->name('admin.dashboard');
-});
 
 
 Route::middleware(['auth', 'admin'])->group(function () {
@@ -120,7 +120,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
 Route::middleware(['auth', 'admin'])->group(function () {
 
     // ✅ Bicicletas
-    Route::resource('bikes', BikeController::class)->except('destroy');
+    Route::resource('bikes', BikeController::class)->except(['destroy', 'show']);
     Route::resource('bikes', BikeController::class)->only('destroy')->middleware('solo.admin');
 
     // ✅ Revisiones en general (todas las revisiones)
@@ -138,7 +138,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
 
     // ✅ Componentes
     Route::resource('components', ComponentController::class)->except(['index', 'show'])->middleware('solo.admin');
-    Route::resource('components', ComponentController::class)->only(['index', 'show']);
+    Route::resource('components', ComponentController::class)->only('index');
 
     Route::get('/avisos-enviados', [AvisoEnviadoController::class, 'index'])->name('avisos.index');
     Route::get('/enviar-recordatorios', [RecordatorioController::class, 'enviarRecordatorios'])->name('enviar.recordatorios');
@@ -150,21 +150,15 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::get('/mecanico', [MecanicoController::class, 'index'])->name('mecanico.index'); // Ver citas pendientes
     Route::get('/citas/historico', [AppointmentController::class, 'historico'])->name('appointments.historico');
     // Ver citas completadas
-    Route::post('/citas', [AppointmentController::class, 'store'])->name('appointments.store'); // Registrar nueva cita
     Route::put('/citas/{appointment}/updateEstado', [AppointmentController::class, 'updateEstado'])->name('appointments.updateEstado'); // Completar cita
     Route::delete('/citas/{appointment}', [AppointmentController::class, 'destroy'])->name('appointments.destroy')->middleware('solo.admin'); // Eliminar cita
 
-    Route::post('/mecanico', [MecanicoController::class, 'store'])->name('mecanico.store'); // Registrar nueva cita
     Route::put('/mecanico/{appointment}/updateEstado', [MecanicoController::class, 'updateEstado'])->name('mecanico.updateEstado'); // Completar cita
     Route::delete('/mecanico/{appointment}', [MecanicoController::class, 'destroy'])->name('mecanico.destroy')->middleware('solo.admin'); // Eliminar cita
 
-    Route::get('/citas/create', [AppointmentController::class, 'create'])->name('appointments.create');
     Route::get('/citas/{appointment}/edit', [AppointmentController::class, 'edit'])->name('appointments.edit');
-    Route::put('/citas/{appointment}', [AppointmentController::class, 'update'])->name('appointments.update');
 
-    Route::get('/mecanico/create', [MecanicoController::class, 'create'])->name('mecanico.create');
     Route::get('/mecanico/{appointment}/edit', [MecanicoController::class, 'edit'])->name('mecanico.edit');
-    Route::put('/mecanico/{appointment}', [MecanicoController::class, 'update'])->name('mecanico.update');
 
     Route::get('/citas/{appointment}/confirm', [AppointmentController::class, 'confirmCompletion'])
         ->name('appointments.confirmCompletion');
@@ -213,7 +207,6 @@ Route::middleware(['auth', 'admin'])->group(function () {
 
     Route::get('/presupuestos/{id}/factura', [PresupuestoController::class, 'factura'])->name('presupuestos.factura');
     Route::get('/presupuestos/{id}/pdf', [PresupuestoController::class, 'descargarPDF'])->name('presupuestos.pdf');
-    Route::get('/presupuestos/{id}', [PresupuestoController::class, 'show'])->name('presupuestos.show');
     Route::patch('/presupuestos/{presupuesto}/estado', [PresupuestoController::class, 'actualizarEstado'])->name('presupuestos.actualizarEstado');
 
 
@@ -249,9 +242,6 @@ Route::middleware(['auth', 'admin'])->group(function () {
     // Guardar nuevo usuario de alquiler
     Route::post('/usuarios_alquiler', [UsuarioAlquilerController::class, 'store'])->name('usuarios_alquiler.store');
 
-    // Ver usuario de alquiler específico (opcional)
-    Route::get('/usuarios_alquiler/{usuario_alquiler}', [UsuarioAlquilerController::class, 'show'])->name('usuarios_alquiler.show');
-
     // Formulario para editar usuario de alquiler
     Route::get('/usuarios_alquiler/{usuario_alquiler}/edit', [UsuarioAlquilerController::class, 'edit'])->name('usuarios_alquiler.edit');
 
@@ -261,7 +251,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
     // Eliminar usuario de alquiler
     Route::delete('/usuarios_alquiler/{usuario_alquiler}', [UsuarioAlquilerController::class, 'destroy'])->name('usuarios_alquiler.destroy')->middleware('solo.admin');
 
-    Route::resource('material', MaterialController::class)->except('destroy');
+    Route::resource('material', MaterialController::class)->except(['destroy', 'show']);
     Route::resource('material', MaterialController::class)->only('destroy')->middleware('solo.admin');
 
     Route::get('usuarios/{usuario_alquiler}/alquileres/create', [AlquilerController::class, 'create'])->name('alquiler.create');

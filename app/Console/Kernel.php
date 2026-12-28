@@ -12,12 +12,8 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        //van con una hora de retraso mirar el comando php artisan schedule:list
-        if (env('APP_ENV') === 'local') {
-            $schedule->command('recordatorios:enviar')->dailyAt('11:20');
-        } else { 
-            $schedule->command('recordatorios:enviar')->everyMinute();
-        }// Se ejecutará todos los días a las 8:00 AM
+        // Una vez al día. El envío está desactivado dentro del propio comando.
+        $schedule->command('recordatorios:enviar')->dailyAt('11:20');
     }
 
     /**

@@ -2,108 +2,96 @@
 
 @section('content')
 
-<h3 class="app-title mt-4 mb-3">Detalles:</h3>
-<div class="table-responsive">
-    <table class="table table-striped table-hover">
-        <thead class="table-dark">
+@php
+    $iva = 21;
+    $euros = fn ($valor) => number_format((float) $valor, 2, ',', '.') . ' €';
+    $lineas = collect($items)->map(function ($item) use ($iva) {
+        $bruto = (float) ($item->total_precio ?? 0) + (float) ($item->precio_material ?? 0);
+        $sinIva = $bruto / (1 + $iva / 100);
+        $descuento = round($bruto * ((float) ($item->descuento ?? 0) / 100), 2);
+
+        return (object) [
+            'nombre' => str_contains(strtolower($item->componente_nombre), 'material') && filled($item->texto) ? $item->texto : $item->componente_nombre,
+            'texto' => $item->texto,
+            'sinIva' => $sinIva,
+            'iva' => $bruto - $sinIva,
+            'mano' => (float) ($item->total_precio ?? 0),
+            'material' => (float) ($item->precio_material ?? 0),
+            'porcentaje' => (float) ($item->descuento ?? 0),
+            'descuento' => $descuento,
+            'total' => max($bruto - $descuento, 0),
+        ];
+    });
+@endphp
+
+@foreach (['success' => 'border-green-300 bg-green-50 text-green-800', 'error' => 'border-red-300 bg-red-50 text-red-800'] as $tipo => $estilo)
+    @if (session($tipo))
+        <div class="mb-5 rounded-lg border p-4 {{ $estilo }}" role="alert">{{ session($tipo) }}</div>
+    @endif
+@endforeach
+
+<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <div>
+        <h1 class="app-title">Presupuesto {{ $presupuesto->id }}</h1>
+        <p class="text-slate-600">
+            {{ $presupuesto->usuario_nombre }} · {{ trim(($presupuesto->bicicleta_marca ?? '') . ' ' . ($presupuesto->bicicleta_nombre ?? '')) }} · {{ $normalizedPhone ?: 'Sin teléfono válido para WhatsApp' }}
+        </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <a href="{{ route('presupuestos.index', $indexContext ?? []) }}" class="app-btn bg-gray-500 text-white hover:bg-gray-600">Volver</a>
+        <a href="{{ route('presupuestos.pdf', $presupuesto->id) }}" class="app-btn app-btn-pdf">Descargar PDF</a>
+    </div>
+</div>
+
+<div class="app-list-wrap">
+    <table class="app-list">
+        <thead>
             <tr>
-                <th>Componente</th>
-                <th>Precio sin IVA</th>
-                <th>Mano de Obra</th>
-                <th>Material</th>
-                <th>Descuento (%)</th>
-                <th>Total Final</th>
-                <th>Descripción</th>
+                <th scope="col">Trabajo</th>
+                <th scope="col" class="app-list-num">Sin IVA</th>
+                <th scope="col" class="app-list-num">Mano de obra</th>
+                <th scope="col" class="app-list-num">Material</th>
+                <th scope="col" class="app-list-num">Descuento</th>
+                <th scope="col" class="app-list-num">Total</th>
             </tr>
         </thead>
         <tbody>
-            @php
-                $iva = 21;
-                $totalSinIVA = 0;
-                $totalIVA = 0;
-                $totalDescuento = 0;
-                $totalConDescuento = 0;
-            @endphp
-            @foreach ($items as $item)
-                @php
-                    $manoObra = (float) ($item->total_precio ?? 0);
-                    $material = (float) ($item->precio_material ?? 0);
-                    $descuentoPct = (float) ($item->descuento ?? 0);
-                    $precioBruto = $manoObra + $material;
-                    $precioSinIVA = $precioBruto / (1 + $iva / 100);
-                    $ivaImporte = $precioBruto - $precioSinIVA;
-                    $descuentoImporte = round($precioBruto * ($descuentoPct / 100), 2);
-                    $precioConDescuento = max($precioBruto - $descuentoImporte, 0);
-
-                    // Acumular valores para totales
-                    $totalSinIVA += $precioSinIVA;
-                    $totalIVA += $ivaImporte;
-                    $totalDescuento += $descuentoImporte;
-                    $totalConDescuento += $precioConDescuento;
-                @endphp
+            @forelse ($lineas as $linea)
                 <tr>
-                    <td>{{ str_contains(strtolower($item->componente_nombre), 'material') ? $item->texto : $item->componente_nombre }}</td>
-                    <td>{{ number_format($precioSinIVA, 2) }}€</td>
-                    <td class="text-success fw-bold">{{ number_format($manoObra, 2) }}€</td>
-                    <td class="text-success fw-bold">{{ number_format($material, 2) }}€</td>
-                    <td class="text-danger">{{ number_format($descuentoPct, 2) }}% (-{{ number_format($descuentoImporte, 2) }}€)</td>
-                    <td class="text-success fw-bold">{{ number_format($precioConDescuento, 2) }}€</td>
-                    <td>{{ $item->texto }}</td>
+                    <td data-label="Trabajo">
+                        <span class="app-list-main">{{ $linea->nombre }}</span>
+                        @if (filled($linea->texto) && $linea->texto !== $linea->nombre)<span class="app-list-text app-list-sub">{{ $linea->texto }}</span>@endif
+                    </td>
+                    <td data-label="Sin IVA" class="app-list-num">{{ $euros($linea->sinIva) }}</td>
+                    <td data-label="Mano de obra" class="app-list-num">{{ $euros($linea->mano) }}</td>
+                    <td data-label="Material" class="app-list-num">{{ $euros($linea->material) }}</td>
+                    <td data-label="Descuento" class="app-list-num">{{ $linea->porcentaje ? number_format($linea->porcentaje, 2, ',', '.') . ' % (−' . $euros($linea->descuento) . ')' : '—' }}</td>
+                    <td data-label="Total" class="app-list-num"><strong>{{ $euros($linea->total) }}</strong></td>
                 </tr>
-            @endforeach
+            @empty
+                <tr><td colspan="6" class="app-list-empty">Este presupuesto no tiene trabajos.</td></tr>
+            @endforelse
         </tbody>
     </table>
 </div>
 
-<!-- Resumen final -->
-<div class="row mt-4">
-    <div class="col-md-6 offset-md-3">
-        <p><strong>Total sin IVA:</strong> {{ number_format($totalSinIVA, 2) }}€</p>
-        <p><strong>Total IVA ({{ $iva }}%):</strong> {{ number_format($totalIVA, 2) }}€</p>
-        <p><strong>Descuento total aplicado:</strong> -{{ number_format($totalDescuento, 2) }}€</p>
-        <p class="fs-4 mt-3"><strong>Total a pagar:</strong> <span class="badge bg-success">{{ number_format($totalConDescuento, 2) }}€</span></p>
+<div class="mt-4 text-right tabular-nums">
+    <p class="text-slate-600">Sin IVA {{ $euros($lineas->sum('sinIva')) }} · IVA ({{ $iva }} %) {{ $euros($lineas->sum('iva')) }}@if ($lineas->sum('descuento') > 0) · Descuento −{{ $euros($lineas->sum('descuento')) }}@endif</p>
+    <p class="mt-1 text-xl font-bold">Total a pagar: {{ $euros($lineas->sum('total')) }}</p>
+</div>
+
+<section class="app-panel mt-5 p-4 sm:p-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Mensaje para el cliente</h2>
+        <button type="button" class="app-act" data-copiar="mensaje-cliente">Copiar mensaje</button>
     </div>
-</div>
-
-<!-- Botones -->
-<div class="mt-4 d-flex justify-content-center gap-3 flex-wrap">
-    <a href="{{ route('presupuestos.index', $indexContext ?? []) }}" class="app-btn bg-gray-500 text-white hover:bg-gray-600">
-        <i class="fas fa-arrow-left"></i> Volver
-    </a>
-    <a href="{{ route('presupuestos.pdf', $presupuesto->id) }}" class="app-btn app-btn-pdf">
-        <i class="fas fa-file-pdf"></i> Descargar PDF
-    </a>
-</div>
-
-@if(empty($normalizedPhone))
-    <div class="alert alert-warning mt-4">
-        El cliente no tiene telefono valido para WhatsApp.
-    </div>
-@endif
-
-<div class="alert alert-light border mt-4">
-    <strong>Cliente:</strong> {{ $presupuesto->usuario_nombre }}<br>
-    <strong>Telefono WhatsApp:</strong> {{ $normalizedPhone ?: 'No disponible' }}<br>
-    <strong>Bicicleta del presupuesto:</strong> {{ trim(($presupuesto->bicicleta_marca ?? '') . ' ' . ($presupuesto->bicicleta_nombre ?? '')) }}
-</div>
-
-<br>
-<button onclick="copiarMensaje()" class="app-btn app-btn-danger app-floating-action">
-    COPIAR TEXTO AQUI PARA PONERSELO AL CLIENTE
-</button>
-<!-- Mensaje para enviar al cliente -->
-<div class="alert alert-info mt-5 p-4 relative app-note-panel">
-    <strong>Mensaje para enviar al cliente:</strong><br><br>
-    <div id="mensaje-cliente">
-        {!! nl2br(e($mensaje)) !!}
-    </div>
-    <!-- Botón copiar -->
-</div>
+    <div id="mensaje-cliente" class="mt-2 break-words text-slate-700">{!! nl2br(e($mensaje)) !!}</div>
+</section>
 
 @if(!empty($normalizedPhone))
     <div class="mt-5">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <h4 class="app-title mb-0">Chat de WhatsApp del cliente</h4>
+            <h2 class="text-lg font-semibold">Chat de WhatsApp del cliente</h2>
         </div>
 
         <div class="rounded border bg-white overflow-hidden" style="width:100%;">
@@ -163,10 +151,10 @@
             </form>
 
             <div class="flex flex-wrap gap-2">
-                <a href="{{ route('presupuesto.enviar', ['clienteId' => $presupuesto->usuario_id, 'presupuestoId' => $presupuesto->id]) }}" class="app-btn bg-green-600 text-white hover:bg-green-700">
+                <a href="{{ route('presupuesto.enviar', ['clienteId' => $presupuesto->usuario_id, 'presupuestoId' => $presupuesto->id]) }}" data-envio class="app-btn bg-green-600 text-white hover:bg-green-700">
                     <i class="fab fa-whatsapp"></i> Enviar presupuesto por WhatsApp
                 </a>
-                <a href="{{ route('presupuesto.reenviar', ['clienteId' => $presupuesto->usuario_id, 'presupuestoId' => $presupuesto->id]) }}" class="app-btn bg-amber-600 text-white hover:bg-amber-700">
+                <a href="{{ route('presupuesto.reenviar', ['clienteId' => $presupuesto->usuario_id, 'presupuestoId' => $presupuesto->id]) }}" data-envio class="app-btn bg-amber-600 text-white hover:bg-amber-700">
                     <i class="fab fa-whatsapp"></i> Insistir cliente
                 </a>
             </div>
@@ -177,21 +165,7 @@
     </div>
 @endif
 
-<!-- Script para copiar -->
 <script>
-    function copiarMensaje() {
-        const mensaje = document.getElementById('mensaje-cliente').innerText;
-
-        navigator.clipboard.writeText(mensaje)
-            .then(() => {
-               
-            })
-            .catch(err => {
-                console.error('Error al copiar: ', err);
-                alert('No se pudo copiar el mensaje ❌');
-            });
-    }
-
     document.addEventListener('DOMContentLoaded', function () {
         const chatBox = document.getElementById('factura-chat-messages');
         const sendForm = document.getElementById('factura-chat-send-form');
@@ -275,7 +249,7 @@
             }
         });
 
-        setInterval(refreshMessages, 1500);
+        setInterval(refreshMessages, 5000);
 
         if (!sendForm) {
             return;

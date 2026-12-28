@@ -141,4 +141,24 @@ class MecanicoControllerTest extends TestCase
         $response = $this->get(route('mecanico.index'));
         $response->assertRedirect('/login');
     }
+
+    // ─── index ───────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function los_administradores_ven_todas_las_ordenes_y_los_mecanicos_solo_las_suyas()
+    {
+        // Relleno para que ninguna cuenta de la prueba dependa de un id concreto
+        User::factory()->count(20)->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $asignado = User::factory()->create(['role' => 'taller']);
+        $otro = User::factory()->create(['role' => 'taller']);
+        $this->appointment->update(['asignacion_taller' => [(string) $asignado->id]]);
+
+        $ve = fn (User $user) => $this->actingAs($user)->get(route('mecanico.index'))
+            ->assertOk()->viewData('appointments')->contains('id', $this->appointment->id);
+
+        $this->assertTrue($ve($admin));
+        $this->assertTrue($ve($asignado));
+        $this->assertFalse($ve($otro));
+    }
 }

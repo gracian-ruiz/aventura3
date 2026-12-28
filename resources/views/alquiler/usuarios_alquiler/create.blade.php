@@ -31,7 +31,7 @@
 
         <!-- Nombre -->
         <div class="mb-4">
-            <label for="name" class="block text-gray-700 font-semibold mb-2">Nombre</label>
+            <label for="nombre" class="block text-gray-700 font-semibold mb-2">Nombre</label>
             <input type="text" id="nombre" name="nombre" value="{{ old('nombre') }}" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" required>
         </div>
 
@@ -48,12 +48,12 @@
         </div>
 
         <div class="mb-4">
-            <label for="name" class="block text-gray-700 font-semibold mb-2">Dni</label>
+            <label for="dni" class="block text-gray-700 font-semibold mb-2">DNI</label>
             <input type="text" id="dni" name="dni" value="{{ old('dni') }}" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" required>
         </div>
 
         <div class="mb-4">
-            <label for="name" class="block text-gray-700 font-semibold mb-2">Direccion</label>
+            <label for="direccion" class="block text-gray-700 font-semibold mb-2">Dirección</label>
             <input type="text" id="direccion" name="direccion" value="{{ old('direccion') }}" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" required>
         </div>
 

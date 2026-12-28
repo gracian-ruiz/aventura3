@@ -18,7 +18,7 @@
             <label for="componentes" class="block text-gray-700">Componentes</label>
             <div id="componentes-container">
                 <div class="componente-select mb-2">
-                    <select name="componentes[]" class="componente_id w-full border px-4 py-2 rounded-md">
+                    <select name="componentes[]" aria-label="Componente" class="componente_id w-full border px-4 py-2 rounded-md">
                         <option value="">Selecciona un componente</option>
                         @foreach($componentes as $componente)
                             <option value="{{ $componente->id }}">{{ $componente->nombre }}</option>
@@ -95,7 +95,7 @@ document.addEventListener("DOMContentLoaded", function() {
         const nuevoSelect = document.createElement("div");
         nuevoSelect.classList.add("componente-select", "mb-2");
         nuevoSelect.innerHTML = `
-            <select name="componentes[]" class="componente_id w-full border px-4 py-2 rounded-md">
+            <select name="componentes[]" aria-label="Componente" class="componente_id w-full border px-4 py-2 rounded-md">
                 <option value="">Selecciona un componente</option>
                 @foreach($componentes as $componente)
                     <option value="{{ $componente->id }}">{{ $componente->nombre }}</option>

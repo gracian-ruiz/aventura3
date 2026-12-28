@@ -12,7 +12,7 @@
 
     <!-- Botón para Enviar Mensajes -->
     <div class="flex justify-end mb-4">
-        <a href="{{ route('enviar.recordatorios') }}" class="px-4 py-2 bg-green-500 text-white rounded-md shadow-md hover:bg-green-600">
+        <a href="{{ route('enviar.recordatorios') }}" data-envio class="px-4 py-2 bg-green-500 text-white rounded-md shadow-md hover:bg-green-600">
             📩 Enviar Mensajes
         </a>
     </div>
@@ -20,7 +20,7 @@
     <!-- Formulario de Búsqueda -->
     <form method="GET" action="{{ route('avisos.index') }}" class="mb-4">
         <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
-            <input type="text" name="search" value="{{ request('search') }}" 
+            <input type="search" name="search" aria-label="Buscar" value="{{ request('search') }}" 
                 placeholder="Buscar por usuario, teléfono, bicicleta o componente..."
                 class="border px-4 py-2 rounded-md w-full sm:flex-1">
             <button type="submit" class="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600">

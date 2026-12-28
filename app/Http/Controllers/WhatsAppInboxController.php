@@ -18,6 +18,12 @@ use Illuminate\Database\Schema\Blueprint;
 
 class WhatsAppInboxController extends Controller
 {
+    /** @var array<int, array{0: string, 1: User}>|null */
+    private ?array $usersWithPhone = null;
+
+    /** @var array<string, User|null> */
+    private array $usersByPhone = [];
+
     public function __construct(private readonly WhatsAppCloudApiService $whatsAppCloudApiService)
     {
     }
@@ -29,7 +35,8 @@ class WhatsAppInboxController extends Controller
         $search = (string) $request->input('search', '');
 
         $messages = WhatsAppMessage::query()
-            ->with(['user', 'bike', 'appointment'])
+            ->select('id', 'user_id', 'bike_id', 'from_phone', 'to_phone', 'direction', 'message_type', 'body', 'sent_at', 'received_at', 'created_at')
+            ->with(['user', 'bike'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($subQuery) use ($search) {
                     $subQuery->where('body', 'like', '%' . $search . '%')
@@ -45,15 +52,20 @@ class WhatsAppInboxController extends Controller
             ->get();
 
         $unreadByConversationKey = WhatsAppMessage::query()
-            ->selectRaw('RIGHT(COALESCE(from_phone, ""), 9) as conversation_key, COUNT(*) as unread_count')
+            ->selectRaw('from_phone, COUNT(*) as unread_count')
             ->where('direction', 'inbound')
             ->where(function ($query) {
                 $query->where('is_read', false)
                     ->orWhereNull('is_read')
                     ->orWhereNull('read_at');
             })
-            ->groupBy('conversation_key')
-            ->pluck('unread_count', 'conversation_key');
+            ->groupBy('from_phone')
+            ->get()
+            ->groupBy(fn ($row) => $this->conversationKey((string) $row->from_phone))
+            ->map(fn ($rows) => $rows->sum('unread_count'));
+
+        // Última bici de cada cliente, en una sola consulta
+        $latestBikes = Bike::query()->whereIn('id', Bike::query()->selectRaw('MAX(id)')->groupBy('user_id'))->get()->keyBy('user_id');
 
         $conversations = $messages->groupBy(function (WhatsAppMessage $message) {
             if (!empty($message->user_id)) {
@@ -74,8 +86,9 @@ class WhatsAppInboxController extends Controller
             }
 
             return 'phone_' . $this->conversationKey($candidatePhone !== '' ? $candidatePhone : ($message->from_phone ?? $message->to_phone ?? ''));
-        })->map(function ($group) use ($unreadByConversationKey) {
-            $latest = $group->first();
+        })->map(function ($group) use ($unreadByConversationKey, $latestBikes) {
+            // Los avisos de "entregado" o "leído" no son mensajes: se muestra el último mensaje de verdad
+            $latest = $group->first(fn (WhatsAppMessage $message) => $message->message_type !== 'status') ?? $group->first();
             $latestInbound = $group->first(fn (WhatsAppMessage $message) => $message->direction === 'inbound') ?? $latest;
             $sortTimestamp = optional($latestInbound->received_at ?? $latestInbound->sent_at ?? $latestInbound->created_at)?->timestamp ?? 0;
             $lastActivityTimestamp = optional($latest->received_at ?? $latest->sent_at ?? $latest->created_at)?->timestamp ?? 0;
@@ -85,7 +98,7 @@ class WhatsAppInboxController extends Controller
                 : (self::normalizePhone((string) (($latestInbound->direction === 'inbound' ? ($latestInbound->from_phone ?? '') : ($latestInbound->to_phone ?? '')))) ?: self::normalizePhone((string) ($latest->from_phone ?? $latest->to_phone ?? '')));
             $conversationKey = $this->conversationKey($conversationPhone);
             $unreadCount = (int) ($unreadByConversationKey[$conversationKey] ?? 0);
-            $conversationBike = $group->first(fn (WhatsAppMessage $message) => !empty($message->bike))?->bike ?? ($conversationUser ? Bike::query()->where('user_id', $conversationUser->id)->latest('id')->first() : null);
+            $conversationBike = $group->first(fn (WhatsAppMessage $message) => !empty($message->bike))?->bike ?? ($conversationUser ? $latestBikes->get($conversationUser->id) : null);
             $displayName = $this->resolveConversationDisplayName($conversationUser, $conversationPhone);
 
             return [
@@ -93,8 +106,8 @@ class WhatsAppInboxController extends Controller
                 'user' => $conversationUser,
                 'bike' => $conversationBike,
                 'display_name' => $displayName,
-                'appointment' => $latest->appointment,
                 'last_message' => $latest,
+                'delivery_failed' => $group->first()->message_type === 'status' && $group->first()->body === 'failed',
                 'last_inbound_message' => $latestInbound,
                 'sort_timestamp' => $sortTimestamp,
                 'last_activity_timestamp' => $lastActivityTimestamp,
@@ -632,20 +645,26 @@ class WhatsAppInboxController extends Controller
             return null;
         }
 
-        $users = User::query()
+        // La lista de teléfonos se lee una vez por petición, no una por mensaje
+        $this->usersWithPhone ??= User::query()
             ->select('id', 'name', 'email', 'telefono')
             ->whereNotNull('telefono')
-            ->get();
+            ->get()
+            ->map(fn (User $user) => [self::normalizePhone((string) $user->telefono), $user])
+            ->all();
 
-        foreach ($users as $user) {
-            $userPhone = self::normalizePhone((string) $user->telefono);
+        if (!array_key_exists($normalizedPhone, $this->usersByPhone)) {
+            $this->usersByPhone[$normalizedPhone] = null;
 
-            if ($this->phoneMatches($normalizedPhone, $userPhone)) {
-                return $user;
+            foreach ($this->usersWithPhone as [$userPhone, $user]) {
+                if ($this->phoneMatches($normalizedPhone, $userPhone)) {
+                    $this->usersByPhone[$normalizedPhone] = $user;
+                    break;
+                }
             }
         }
 
-        return null;
+        return $this->usersByPhone[$normalizedPhone];
     }
 
     private function phoneMatches(string $a, string $b): bool

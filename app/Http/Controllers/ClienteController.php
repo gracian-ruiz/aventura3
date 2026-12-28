@@ -22,10 +22,12 @@ class ClienteController extends Controller
         $bikes = Bike::where('user_id', $user->id)
             ->with(['appointments' => function ($q) {
                 $q->whereIn('estado', ['presupuesto', 'pendiente', 'en proceso', 'completada'])
-                  ->orderByDesc('id') // Ordenar por ID descendente
-                  ->limit(1); // Solo la última cita
+                  ->orderByDesc('id'); // La más reciente primero
             }])
             ->get();
+
+        // Solo la última cita de cada bici (limit() dentro de with() dejaría una para todas las bicis)
+        $bikes->each(fn ($bike) => $bike->setRelation('appointments', $bike->appointments->take(1)));
         
         // 🔄 Para cada cita sin fecha_asignada, usar el calendario como fecha_asignada
         foreach ($bikes as $bike) {
@@ -50,10 +52,9 @@ class ClienteController extends Controller
         // Obtener la bicicleta que pertenece al cliente autenticado
         $bike = Bike::where('id', $bike_id)
             ->where('user_id', Auth::id()) // seguridad: solo sus propias bicis
-            ->with('revisions')
             ->firstOrFail();
 
-        $revisiones = $bike->revisions()->latest('fecha_revision')->get();
+        $revisiones = $bike->revisions()->with('componente')->latest('fecha_revision')->get();
 
         return view('cliente.revisiones', compact('bike', 'revisiones'));
     }

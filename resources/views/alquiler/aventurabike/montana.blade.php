@@ -162,7 +162,7 @@
                     </div>
                     <div>
                         <label class="block text-gray-700 mb-1">{{ __('messages.size') }}</label>
-                        <select name="bicicletas[0][talla]" required class="w-full border rounded-md bici-field">
+                        <select name="bicicletas[0][talla]" aria-label="{{ __('messages.size') }}" required class="w-full border rounded-md bici-field">
                             <option value="">{{ __('messages.select_size') }}</option>
                             <option value="XSS">Niño / Child</option>
                             <option value="XS">XS (145–160 cm)</option>
@@ -175,7 +175,7 @@
                     </div>
                     <div>
                         <label class="block text-gray-700 mb-1">{{ __('messages.type') }}</label>
-                        <select name="bicicletas[0][tipo]" required class="w-full border rounded-md bici-field">
+                        <select name="bicicletas[0][tipo]" aria-label="{{ __('messages.type') }}" required class="w-full border rounded-md bici-field">
                             <option value="">{{ __('messages.select_type') }}</option>
                             <option value="mtb26">MTB 26</option>
                             <option value="mtb29">MTB 29</option>
@@ -190,7 +190,7 @@
                     </div>
                     <div>
                         <label class="block text-gray-700 mb-1">{{ __('messages.quantity') }}</label>
-                        <select name="bicicletas[0][cantidad]" required class="w-full border rounded-md bici-field">
+                        <select name="bicicletas[0][cantidad]" aria-label="{{ __('messages.quantity') }}" required class="w-full border rounded-md bici-field">
                             <option value="">{{ __('messages.select_quantity') }}</option>
                             @for($i = 1; $i <= 6; $i++)
                                 <option value="{{ $i }}">{{ $i }}</option>
@@ -202,11 +202,11 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
                     <div>
                         <label class="block text-gray-700 mb-1">{{ __('messages.start_date') }}</label>
-                        <input type="date" name="bicicletas[0][fecha_inicio]" required class="w-full border-gray-300 rounded-md shadow-sm bici-field">
+                        <input type="date" name="bicicletas[0][fecha_inicio]" aria-label="{{ __('messages.start_date') }}" required class="w-full border-gray-300 rounded-md shadow-sm bici-field">
                     </div>
                     <div>
                         <label class="block text-gray-700 mb-1">{{ __('messages.end_date') }}</label>
-                        <input type="date" name="bicicletas[0][fecha_fin]" required class="w-full border-gray-300 rounded-md shadow-sm bici-field">
+                        <input type="date" name="bicicletas[0][fecha_fin]" aria-label="{{ __('messages.end_date') }}" required class="w-full border-gray-300 rounded-md shadow-sm bici-field">
                     </div>
                 </div>
             </div>

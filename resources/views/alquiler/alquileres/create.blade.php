@@ -23,8 +23,8 @@
 
         <!-- Usuario -->
         <div class="mb-4">
-            <label for="usuario_id" class="block font-medium text-gray-700 mb-1">Usuario</label>
-            <input type="text" disabled value="{{ $usuario_alquiler->nombre }}" class="w-full border-gray-300 rounded-md shadow-sm bg-gray-100">
+            <label for="usuario_nombre" class="block font-medium text-gray-700 mb-1">Usuario</label>
+            <input type="text" id="usuario_nombre" disabled value="{{ $usuario_alquiler->nombre }}" class="w-full border-gray-300 rounded-md shadow-sm bg-gray-100">
             <input type="hidden" name="usuario_id" value="{{ $usuario_alquiler->id }}">
         </div>
         <!-- Estado del alquiler -->
@@ -61,11 +61,11 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div>
                 <label for="fecha_inicio" class="block font-medium text-gray-700 mb-1">Fecha de inicio</label>
-                <input type="date" name="fecha_inicio" value="{{ old('fecha_inicio') }}" class="w-full border-gray-300 rounded-md shadow-sm">
+                <input type="date" name="fecha_inicio" id="fecha_inicio" value="{{ old('fecha_inicio') }}" class="w-full border-gray-300 rounded-md shadow-sm">
             </div>
             <div>
                 <label for="fecha_fin" class="block font-medium text-gray-700 mb-1">Fecha de fin</label>
-                <input type="date" name="fecha_fin" value="{{ old('fecha_fin') }}" class="w-full border-gray-300 rounded-md shadow-sm">
+                <input type="date" name="fecha_fin" id="fecha_fin" value="{{ old('fecha_fin') }}" class="w-full border-gray-300 rounded-md shadow-sm">
             </div>
         </div>
 

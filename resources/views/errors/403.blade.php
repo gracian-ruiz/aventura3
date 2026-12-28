@@ -1,0 +1,1 @@
+@include('errors.aviso', ['titulo' => 'No tienes permiso', 'texto' => $exception->getMessage() && $exception->getMessage() !== 'This action is unauthorized.' ? $exception->getMessage() : 'Tu cuenta no puede entrar en esta página.'])

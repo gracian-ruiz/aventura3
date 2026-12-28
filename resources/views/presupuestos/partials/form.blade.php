@@ -1,7 +1,11 @@
-{{-- Formulario común para crear y editar presupuestos.
+{{-- Formulario común para crear y editar presupuestos y para editar órdenes ($esOrden).
      Recibe: $editando, $accion, $cliente, $bikes, $components, $talleristas, $valores,
-     $lineasGuardadas, $nombres (nombres de campo que espera cada ruta) y $mensajeCliente. --}}
+     $lineasGuardadas, $nombres (nombres de campo que espera cada ruta) y $mensajeCliente.
+     Opcional: $esOrden y $retorno (campos ocultos para volver al listado). --}}
 @php
+    $esOrden = $esOrden ?? false;
+    $elDocumento = $esOrden ? 'la orden' : 'el presupuesto';
+    $retorno = $retorno ?? collect(['page', 'search', 'origen', 'prioridad'])->mapWithKeys(fn ($filtro) => ["return_$filtro" => request()->query($filtro)])->all();
     $catalogo = $components
         ->sortBy([fn ($a, $b) => ((int) $a->orden ?: PHP_INT_MAX) <=> ((int) $b->orden ?: PHP_INT_MAX), fn ($a, $b) => strcasecmp($a->nombre, $b->nombre)])
         ->values();
@@ -30,13 +34,13 @@
     @csrf
     @if ($editando)
         @method('PUT')
-        @foreach (['page', 'search', 'origen', 'prioridad'] as $filtro)
-            <input type="hidden" name="return_{{ $filtro }}" value="{{ request()->query($filtro) }}">
+        @foreach ($retorno as $nombre => $valor)
+            <input type="hidden" name="{{ $nombre }}" value="{{ $valor }}">
         @endforeach
     @endif
 
     <div class="mb-5">
-        <h1 class="app-title">{{ $editando ? 'Editar presupuesto' : 'Nuevo presupuesto' }}</h1>
+        <h1 class="app-title">{{ $esOrden ? 'Editar orden' : ($editando ? 'Editar presupuesto' : 'Nuevo presupuesto') }}</h1>
         <p class="text-slate-600">
             {{ $cliente['nombre'] }}@if ($cliente['telefono']) · {{ $cliente['telefono'] }}@endif
         </p>
@@ -44,7 +48,7 @@
 
     @if ($errors->any() || session('error'))
         <div class="mb-5 rounded-lg border border-red-300 bg-red-50 p-4 text-red-800" role="alert">
-            <p class="font-semibold">No se ha podido guardar el presupuesto</p>
+            <p class="font-semibold">No se ha podido guardar {{ $elDocumento }}</p>
             <ul class="mt-1 list-disc pl-5">
                 @if (session('error'))<li>{{ session('error') }}</li>@endif
                 @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
@@ -66,7 +70,7 @@
             <fieldset class="app-panel p-4 sm:p-6" id="bike-section">
                 <h2 class="mb-3 text-lg font-semibold">Bicicleta</h2>
                 @if ($bikes->isEmpty())
-                    <p class="text-slate-600">Este cliente todavía no tiene bicicletas. Añade una para poder hacer el presupuesto.</p>
+                    <p class="text-slate-600">Este cliente todavía no tiene bicicletas. Añade una para poder guardar {{ $elDocumento }}.</p>
                     @if ($cliente['id'])
                         <a href="{{ route('users.bikes', $cliente['id']) }}" class="app-btn app-btn-primary mt-3">Añadir bicicleta</a>
                     @endif
@@ -108,7 +112,8 @@
                 <button type="button" id="toggle-all" class="mt-3 text-sm font-semibold text-sky-700 hover:underline">Ver todos ({{ $catalogo->count() }})</button>
 
                 <div class="mt-5 border-t border-slate-200 pt-5">
-                    <h3 class="mb-3 font-semibold">Añadidos al presupuesto</h3>
+                    <h3 class="mb-3 font-semibold">Añadidos {{ $esOrden ? 'a la orden' : 'al presupuesto' }}</h3>
+                    <p id="lines-error" class="mb-3 hidden text-sm font-medium text-red-700" role="alert">La orden necesita al menos un trabajo.</p>
                     <p id="empty-lines" class="rounded-lg bg-slate-50 p-5 text-center text-slate-600">Todavía no has añadido ningún trabajo.</p>
                     <div id="component-list" class="space-y-3"></div>
                 </div>
@@ -208,6 +213,7 @@
     const options = [...document.querySelectorAll('.component-option')];
     const saveButton = $('save-button');
     const canSave = !saveButton.disabled;
+    const needsLines = @json($esOrden);
     let showAll = false;
 
     const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
@@ -248,6 +254,7 @@
             ? `${count} ${count === 1 ? 'trabajo' : 'trabajos'} · ${minutes} min`
             : 'Sin trabajos añadidos';
         $('empty-lines').classList.toggle('hidden', count > 0);
+        if (count) $('lines-error').classList.add('hidden');
         options.forEach((option) => option.setAttribute('aria-pressed', findLine(option.dataset.id) ? 'true' : 'false'));
     }
 
@@ -320,6 +327,12 @@
             event.preventDefault();
             $('bike-error')?.classList.remove('hidden');
             $('bike-section').scrollIntoView({ block: 'center' });
+            return;
+        }
+        if (needsLines && !list.children.length) {
+            event.preventDefault();
+            $('lines-error').classList.remove('hidden');
+            $('empty-lines').scrollIntoView({ block: 'center' });
             return;
         }
         if (initialLines.length && !list.children.length && !confirm('Has quitado todos los trabajos. ¿Guardar el presupuesto vacío?')) {

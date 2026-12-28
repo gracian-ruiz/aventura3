@@ -22,7 +22,7 @@
     <div class="app-toolbar">
     <form method="GET" action="{{ route('presupuestos.index') }}" class="mb-4">
         <div class="app-search-row">
-            <input type="text" name="search" value="{{ request('search') }}" 
+            <input type="search" name="search" aria-label="Buscar" value="{{ request('search') }}" 
                 placeholder="Buscar presupuesto por cliente o bicicleta..."
                 class="app-search-input sm:flex-1">
             <button type="submit" class="app-btn app-btn-primary">
@@ -126,12 +126,12 @@
                                 <button type="button" class="app-act" popovertarget="presupuesto-{{ $presupuesto->id }}" aria-label="Más acciones de el presupuesto {{ $presupuesto->id }}">Más</button>
                                 <div popover id="presupuesto-{{ $presupuesto->id }}" class="app-row-menu">
                                     @if (!empty($presupuesto->user_id) && !empty($presupuesto->user_telefono))
-                                        <a href="{{ route('presupuesto.enviar', ['clienteId' => $presupuesto->user_id, 'presupuestoId' => $presupuesto->id]) }}" class="app-row-menu-item">Enviar por WhatsApp</a>
-                                        <a href="{{ route('presupuesto.reenviar', ['clienteId' => $presupuesto->user_id, 'presupuestoId' => $presupuesto->id]) }}" class="app-row-menu-item">Insistir por WhatsApp</a>
+                                        <a href="{{ route('presupuesto.enviar', ['clienteId' => $presupuesto->user_id, 'presupuestoId' => $presupuesto->id]) }}" data-envio class="app-row-menu-item">Enviar por WhatsApp</a>
+                                        <a href="{{ route('presupuesto.reenviar', ['clienteId' => $presupuesto->user_id, 'presupuestoId' => $presupuesto->id]) }}" data-envio class="app-row-menu-item">Insistir por WhatsApp</a>
                                     @else
                                         <span class="app-row-menu-note">Sin teléfono para WhatsApp</span>
                                     @endif
-                                    <a href="{{ url("/enviar/correo/presupuesto/{$presupuesto->id}") . ($filtrosUrl ? '?' . http_build_query($filtrosUrl) : '') }}" class="app-row-menu-item">Enviar por correo</a>
+                                    <a href="{{ url("/enviar/correo/presupuesto/{$presupuesto->id}") . ($filtrosUrl ? '?' . http_build_query($filtrosUrl) : '') }}" data-envio class="app-row-menu-item">Enviar por correo</a>
                                     <form action="{{ route('presupuestos.actualizarEstado', $presupuesto->id) }}" method="POST">
                                         @csrf
                                         @method('PATCH')

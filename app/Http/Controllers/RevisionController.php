@@ -23,6 +23,7 @@ class RevisionController extends Controller
             ->when($search, function ($query) use ($search) {
                 return $query->where('descripcion', 'LIKE', "%{$search}%");
             })
+            ->latest('id')
             ->paginate(10);
 
         return view('revisions.index', compact('revisions', 'search'));
@@ -36,7 +37,7 @@ class RevisionController extends Controller
         $search = $request->input('search');
 
         $revisions = $bike->revisions()
-            ->with('componente')
+            ->with('bike', 'componente')
             ->when($search, function ($query) use ($search) {
                 return $query->where('descripcion', 'LIKE', "%{$search}%");
             })

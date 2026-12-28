@@ -95,7 +95,7 @@ class AppointmentControllerTest extends TestCase
         $mock->id     = $this->appointment->id;
         $mock->estado = 'pendiente';
 
-        $controller = new \App\Http\Controllers\AppointmentController();
+        $controller = app(\App\Http\Controllers\AppointmentController::class);
         $response   = $controller->destroy(request(), $mock);
 
         $this->assertEquals(302, $response->getStatusCode());
@@ -148,5 +148,86 @@ class AppointmentControllerTest extends TestCase
     {
         $response = $this->get(route('appointments.index'));
         $response->assertRedirect('/login');
+    }
+
+    // ─── updateReparacion ────────────────────────────────────────────────────
+
+    /** @test */
+    public function desmarcar_un_trabajo_devuelve_sus_minutos_en_las_dos_pantallas()
+    {
+        $componente = Component::factory()->create();
+        DB::table('appointment_component')->insert([
+            'appointment_id' => $this->appointment->id,
+            'componente_id'  => $componente->id,
+            'total_precio'   => 10,
+            'horas_trabajo'  => 20,
+        ]);
+
+        foreach (['appointments.updateReparacion', 'mecanico.updateReparacion'] as $ruta) {
+            $this->appointment->update(['tiempo_reparacion' => 60]);
+
+            $guardar = function (bool $hecho) use ($ruta, $componente) {
+                $trabajo = ['id' => $componente->id] + ($hecho ? ['checked' => 1] : []);
+                $this->actingAs($this->admin)
+                    ->put(route($ruta, $this->appointment), ['componentes' => [$trabajo]])
+                    ->assertSessionHasNoErrors();
+
+                return (int) $this->appointment->fresh()->tiempo_reparacion;
+            };
+
+            $this->assertSame(40, $guardar(true), $ruta);
+            $this->assertSame(40, $guardar(true), $ruta); // guardar sin cambios no resta otra vez
+            $this->assertSame(60, $guardar(false), $ruta);
+            $this->assertSame(40, $guardar(true), $ruta);
+            $this->assertSame(60, $guardar(false), $ruta);
+        }
+    }
+
+    // ─── editar orden ────────────────────────────────────────────────────────
+
+    /** @test */
+    public function se_puede_editar_una_orden_desde_las_dos_pantallas()
+    {
+        $viejo = Component::factory()->create();
+        $nuevo = Component::factory()->create();
+        $ajena = Bike::factory()->create(['user_id' => User::factory()->create()->id, 'nombre' => 'BiciDeOtroCliente']);
+
+        foreach (['appointments' => '/citas', 'mecanico' => '/mecanico'] as $zona => $url) {
+            DB::table('appointment_component')->delete();
+            DB::table('appointment_component')->insert([
+                'appointment_id' => $this->appointment->id, 'componente_id' => $viejo->id,
+                'total_precio' => 10, 'horas_trabajo' => 20, 'checked' => true,
+            ]);
+            $vuelta = url($url) . '?page=2&filtro=proceso';
+
+            $this->actingAs($this->admin)
+                ->get(route("$zona.edit", ['appointment' => $this->appointment->id, 'return_url' => $vuelta]))
+                ->assertOk()->assertSee('Editar orden')->assertSee($vuelta)
+                ->assertSee(route("$zona.updatedos", $this->appointment->id))
+                ->assertDontSee($ajena->nombre);
+
+            $datos = [
+                'bike_id' => $this->bike->id, 'prioridad' => 'urgente', 'calendario' => '2026-12-30', 'idprograma' => "P-$zona",
+                'asignacion_taller' => [(string) $this->admin->id], 'return_url' => $vuelta,
+                'componentes' => [$viejo->id, $nuevo->id], 'horas_trabajo' => [20, 15],
+                'precio' => [10, 30], 'precio_material' => [5, 0], 'descuento' => [0, 10], 'textos' => ['', 'Nota'],
+            ];
+            $this->put(route("$zona.updatedos", $this->appointment->id), $datos)
+                ->assertSessionHasNoErrors()->assertSessionMissing('error')->assertRedirect($vuelta);
+
+            $orden = $this->appointment->fresh();
+            $this->assertSame('urgente', $orden->prioridad);
+            $this->assertSame("P-$zona", $orden->idprograma);
+            $this->assertStringStartsWith('2026-12-30', (string) $orden->calendario);
+            $this->assertEquals(35, $orden->horas_total);
+            $this->assertEquals(42, $orden->precio_total);
+            $this->assertEquals([(string) $this->admin->id], $orden->asignacion_taller);
+            // El trabajo ya hecho sigue marcado
+            $this->assertDatabaseHas('appointment_component', ['componente_id' => $viejo->id, 'checked' => true, 'precio_material' => 5]);
+
+            // Sin trabajos no se guarda y no se pierde nada
+            $this->put(route("$zona.updatedos", $this->appointment->id), ['componentes' => []] + $datos)->assertSessionHasErrors('componentes');
+            $this->assertSame(2, DB::table('appointment_component')->count());
+        }
     }
 }

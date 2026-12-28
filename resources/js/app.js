@@ -19,3 +19,36 @@ document.addEventListener('beforetoggle', (event) => {
     menu.style.right = `${Math.max(8, Math.min(width - button.right, width - 230))}px`;
 }, true);
 window.addEventListener('scroll', () => openMenu()?.hidePopover(), { passive: true });
+
+// Botones "Copiar": data-copiar="id del texto"
+document.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-copiar]');
+    if (!button) return;
+    const source = document.getElementById(button.dataset.copiar);
+    const original = button.dataset.original ??= button.textContent;
+    try {
+        await navigator.clipboard.writeText(source.innerText);
+        button.textContent = 'Copiado';
+    } catch {
+        // Sin permiso para copiar (p. ej. sin https): se deja seleccionado
+        getSelection().selectAllChildren(source);
+        button.textContent = 'Pulsa Ctrl+C';
+    }
+    setTimeout(() => { button.textContent = original; }, 2500);
+});
+
+// Enlaces que envían algo al cliente (data-envio): un doble clic no lo manda dos veces
+document.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-envio]');
+    if (!link) return;
+    if (link.dataset.enviado) {
+        event.preventDefault();
+        return;
+    }
+    link.dataset.enviado = '1';
+    link.textContent = 'Enviando…';
+});
+window.addEventListener('pageshow', (event) => {
+    // Al volver atrás con la página guardada, los enlaces vuelven a funcionar
+    if (event.persisted && document.querySelector('a[data-enviado]')) location.reload();
+});

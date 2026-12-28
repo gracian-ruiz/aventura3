@@ -21,7 +21,7 @@
         <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
         <form action="{{ route('mecanico.index') }}" method="GET" class="flex flex-col sm:flex-row items-stretch sm:items-center flex-1 gap-2 mb-0">
             <input type="hidden" name="filtro" value="{{ request('filtro', 'todos') }}">
-            <input type="text" name="search" placeholder="Buscar por bicicleta, usuario o componente..." 
+            <input type="search" name="search" aria-label="Buscar" placeholder="Buscar por bicicleta, usuario o componente..." 
                 class="border border-gray-300 px-4 py-2 rounded-md sm:rounded-l-md sm:rounded-r-none w-full text-base focus:outline-none focus:ring-2 focus:ring-blue-400"
                 value="{{ request('search') }}">
 

@@ -9,11 +9,14 @@
             color-scheme: light;
         }
 
+        * { box-sizing: border-box; }
+
         body {
             margin: 0;
             min-height: 100vh;
             display: grid;
             place-items: center;
+            overflow-wrap: anywhere;
             font-family: Arial, sans-serif;
             background:
                 radial-gradient(circle at top left, rgba(22, 131, 79, 0.12), transparent 34%),

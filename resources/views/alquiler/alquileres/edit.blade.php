@@ -22,14 +22,14 @@
         <!-- Total precio -->
         <div class="mb-4">
             <label class="block font-medium text-gray-700 mb-1" for="total_precio">Total (€)</label>
-            <input type="number" step="0.01" name="total_precio" value="{{ old('total_precio', $alquiler->total_precio) }}" class="w-full border-gray-300 rounded-md shadow-sm">
+            <input type="number" step="0.01" name="total_precio" id="total_precio" value="{{ old('total_precio', $alquiler->total_precio) }}" class="w-full border-gray-300 rounded-md shadow-sm">
             @error('total_precio') <span class="text-red-500 text-sm">{{ $message }}</span> @enderror
         </div>
     
         <!-- Descuento -->
         <div class="mb-4">
             <label class="block font-medium text-gray-700 mb-1" for="descuento">Descuento (%)</label>
-            <input type="number" step="0.01" name="descuento" value="{{ old('descuento', $alquiler->descuento) }}" class="w-full border-gray-300 rounded-md shadow-sm">
+            <input type="number" step="0.01" name="descuento" id="descuento" value="{{ old('descuento', $alquiler->descuento) }}" class="w-full border-gray-300 rounded-md shadow-sm">
             @error('descuento') <span class="text-red-500 text-sm">{{ $message }}</span> @enderror
         </div>
     
@@ -110,7 +110,7 @@
 
 {{-- Formulario para añadir material al alquiler --}}
 <div class="w-full px-0 mt-8">
-    <h1 class="text-2xl font-bold text-center mb-6">Crear Alquiler</h1>
+    <h1 class="text-2xl font-bold text-center mb-6">Añadir material al alquiler</h1>
 
     @if ($errors->any())
         <div class="mb-6">
@@ -127,8 +127,8 @@
 
         <!-- Usuario -->
         <div class="mb-4">
-            <label for="usuario_id" class="block font-medium text-gray-700 mb-1">Usuario</label>
-            <input type="text" disabled value="{{ $usuario_alquiler->nombre }}" class="w-full border-gray-300 rounded-md shadow-sm bg-gray-100">
+            <label for="usuario_nombre" class="block font-medium text-gray-700 mb-1">Usuario</label>
+            <input type="text" id="usuario_nombre" disabled value="{{ $usuario_alquiler->nombre }}" class="w-full border-gray-300 rounded-md shadow-sm bg-gray-100">
             <input type="hidden" name="usuario_id" value="{{ $usuario_alquiler->id }}">
         </div>
 
@@ -136,11 +136,11 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div>
                 <label for="fecha_inicio" class="block font-medium text-gray-700 mb-1">Fecha de inicio</label>
-                <input type="date" name="fecha_inicio" value="{{ old('fecha_inicio') }}" class="w-full border-gray-300 rounded-md shadow-sm">
+                <input type="date" name="fecha_inicio" id="fecha_inicio" value="{{ old('fecha_inicio') }}" class="w-full border-gray-300 rounded-md shadow-sm">
             </div>
             <div>
                 <label for="fecha_fin" class="block font-medium text-gray-700 mb-1">Fecha de fin</label>
-                <input type="date" name="fecha_fin" value="{{ old('fecha_fin') }}" class="w-full border-gray-300 rounded-md shadow-sm">
+                <input type="date" name="fecha_fin" id="fecha_fin" value="{{ old('fecha_fin') }}" class="w-full border-gray-300 rounded-md shadow-sm">
             </div>
         </div>
 
@@ -281,7 +281,7 @@
         <div class="flex justify-between items-center">
             <a href="{{ route('alquileres.index') }}" class="text-blue-600 hover:underline">← Volver al listado</a>
             <button type="submit" class="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700">
-                Guardar alquiler
+                Añadir material
             </button>
         </div>
     </form>

@@ -7,7 +7,7 @@
     <!-- Formulario de Búsqueda -->
     <form method="GET" action="{{ route('bikes.index') }}" class="mb-4">
         <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
-            <input type="text" name="search" value="{{ request('search') }}" 
+            <input type="search" name="search" aria-label="Buscar" value="{{ request('search') }}" 
                 placeholder="Buscar bicicleta por nombre o marca..."
                 class="border px-4 py-2 rounded-md w-full sm:flex-1">
             <button type="submit" class="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600">

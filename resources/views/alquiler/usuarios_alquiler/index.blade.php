@@ -7,7 +7,7 @@
     <!-- Formulario de Búsqueda -->
     <form method="GET" action="{{ route('usuarios_alquiler.index') }}" class="mb-4">
         <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
-            <input type="text" name="search" value="{{ request('search') }}" 
+            <input type="search" name="search" aria-label="Buscar" value="{{ request('search') }}" 
                 placeholder="Buscar usuario de alquiler por nombre o teléfono..."
                 class="border px-4 py-2 rounded-md w-full sm:flex-1">
 

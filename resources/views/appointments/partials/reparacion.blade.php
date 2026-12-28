@@ -290,7 +290,7 @@
     }
     refreshMessages();
     document.addEventListener('visibilitychange', refreshMessages);
-    setInterval(refreshMessages, 1500);
+    setInterval(refreshMessages, 5000);
 
     const chatForm = $('repair-chat-form');
     if (!chatForm) return;

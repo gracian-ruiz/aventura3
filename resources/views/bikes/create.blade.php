@@ -1,5 +1,9 @@
 @extends('layouts.app')
 
+@push('head')
+    @include('layouts.librerias.select2')
+@endpush
+
 @section('content')
 <x-breadcrumbs :items="[
     ['name' => 'Inicio', 'url' => route('dashboard')],

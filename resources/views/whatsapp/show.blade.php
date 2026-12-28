@@ -41,7 +41,7 @@
                 <div class="mt-5 rounded-3xl bg-[#f7f8fa] p-4">
                     <div class="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Buscar</div>
                     <form method="GET" action="{{ route('whatsapp.show', ['phone' => $normalizedPhone]) }}" class="mt-3 space-y-3">
-                        <input type="search" name="q" value="{{ $messageSearch }}" placeholder="Buscar en la conversación"
+                        <input type="search" name="q" aria-label="Buscar" value="{{ $messageSearch }}" placeholder="Buscar en la conversación"
                             class="w-full rounded-2xl border-gray-300 bg-white shadow-sm focus:border-green-500 focus:ring-green-500">
                         <button type="submit" class="inline-flex w-full items-center justify-center rounded-2xl bg-[#00a884] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0b8f72] transition-colors">
                             Buscar
@@ -78,7 +78,7 @@
                 <div class="border-b border-black/5 bg-white/75 px-4 py-3 backdrop-blur-sm sm:px-5">
                     <form method="GET" action="{{ route('whatsapp.show', ['phone' => $normalizedPhone]) }}">
                         <div class="flex flex-col gap-3 sm:flex-row">
-                            <input type="search" name="q" value="{{ $messageSearch }}" placeholder="Buscar dentro de la conversación"
+                            <input type="search" name="q" aria-label="Buscar" value="{{ $messageSearch }}" placeholder="Buscar dentro de la conversación"
                                 class="w-full rounded-2xl border-gray-300 bg-white shadow-sm focus:border-green-500 focus:ring-green-500">
                             <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 transition-colors">
                                 Buscar
@@ -115,7 +115,7 @@
 
                         <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
                             <div class="flex-1 min-w-0">
-                                <textarea name="body" rows="3"
+                                <textarea name="body" aria-label="Mensaje" rows="3"
                                     class="w-full resize-none rounded-2xl border-gray-300 bg-[#f7f8fa] shadow-sm focus:border-green-500 focus:ring-green-500"
                                     placeholder="Escribe un mensaje o adjunta una imagen/PDF..."
                                     {{ empty($conversationWindow['is_open']) ? 'disabled' : '' }}>{{ old('body') }}</textarea>
@@ -169,6 +169,7 @@
                                                 <input
                                                     type="text"
                                                     name="issue_area"
+                                                    aria-label="Problema detectado"
                                                     value="{{ old('issue_area') }}"
                                                     class="w-full rounded-xl border-blue-200 text-sm focus:border-blue-500 focus:ring-blue-500"
                                                     placeholder='Problema detectado en... (ej: freno delantero)'
@@ -177,6 +178,7 @@
                                                 <input
                                                     type="text"
                                                     name="customer_reply_request"
+                                                    aria-label="Qué tiene que responder el cliente"
                                                     value="{{ old('customer_reply_request') }}"
                                                     class="w-full rounded-xl border-blue-200 text-sm focus:border-blue-500 focus:ring-blue-500"
                                                     placeholder='Que nos diga... (ej: si autoriza cambiar la pieza)'
@@ -367,7 +369,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    setInterval(refreshMessages, 1500);
+    setInterval(refreshMessages, 5000);
 });
 </script>
 @endsection
