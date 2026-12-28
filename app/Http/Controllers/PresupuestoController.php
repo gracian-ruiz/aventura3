@@ -217,7 +217,7 @@ public function index(Request $request)
                 'bike_id' => $bikeId,
                 'error' => $e->getMessage(),
             ]);
-            return redirect()->back()->with('error', 'Error al guardar el presupuesto. Inténtalo de nuevo.');
+            return redirect()->back()->withInput()->with('error', 'Error al guardar el presupuesto. Inténtalo de nuevo.');
         }
     }
 
@@ -463,7 +463,7 @@ public function index(Request $request)
         $presupuesto = DB::table('appointments')
             ->leftJoin('bikes', 'appointments.bike_id', '=', 'bikes.id')
             ->leftJoin('users', 'bikes.user_id', '=', 'users.id')
-            ->select('appointments.*', 'bikes.id as bike_id', 'bikes.nombre as bike_nombre', 'users.name as user_nombre')
+            ->select('appointments.*', 'bikes.id as bike_id', 'bikes.nombre as bike_nombre', 'users.id as cliente_id', 'users.name as user_nombre', 'users.telefono as user_telefono')
             ->where('appointments.id', $id)
             ->first();
 
@@ -503,8 +503,8 @@ public function index(Request $request)
 
 
 
-        // Obtener todas las bicicletas y componentes disponibles
-        $bikes = DB::table('bikes')->get();
+        // Bicicletas del cliente y componentes disponibles
+        $bikes = DB::table('bikes')->where('user_id', $presupuesto->cliente_id ?? $presupuesto->user_id)->get();
         $components = DB::table('components')->get();
 
         return view('presupuestos.edit', compact('presupuesto', 'bikes', 'components', 'presupuesto_items', 'usuariosTaller'));
@@ -543,74 +543,72 @@ public function index(Request $request)
                     'updated_at' => now(),
                 ]);
 
-            // Si hay componentes, procesarlos
-            if (!empty($request->componentes)) {
-                $componentesActuales = DB::table('appointment_component')
-                    ->where('appointment_id', $id)
-                    ->pluck('id', 'componente_id')
-                    ->toArray();
+            // Sincronizar los trabajos (también si se han quitado todos)
+            $componentesActuales = DB::table('appointment_component')
+                ->where('appointment_id', $id)
+                ->pluck('id', 'componente_id')
+                ->toArray();
 
-                $totalPresupuesto = 0;
-                $totalDescuento = 0;
-                $totalHoras = 0;
+            $totalPresupuesto = 0;
+            $totalDescuento = 0;
+            $totalHoras = 0;
 
-                foreach ($request->componentes as $index => $componente_id) {
-                    $horas_trabajo = (int) $request->horas_trabajo[$index];
-                    $precio_mano_obra = (float) $request->precio[$index];
-                    $precio_material = (float) ($request->precio_material[$index] ?? 0);
-                    $descuentoPorcentaje = (float) ($request->descuento[$index] ?? 0);
-                    $descuentoPorcentaje = max(0, min(100, $descuentoPorcentaje));
-                    $precio_bruto = $precio_mano_obra + $precio_material;
-                    $descuentoAplicado = round($precio_bruto * ($descuentoPorcentaje / 100), 2);
+            foreach ($request->input('componentes', []) as $index => $componente_id) {
+                $horas_trabajo = (int) $request->horas_trabajo[$index];
+                $precio_mano_obra = (float) $request->precio[$index];
+                $precio_material = (float) ($request->precio_material[$index] ?? 0);
+                $descuentoPorcentaje = (float) ($request->descuento[$index] ?? 0);
+                $descuentoPorcentaje = max(0, min(100, $descuentoPorcentaje));
+                $precio_bruto = $precio_mano_obra + $precio_material;
+                $descuentoAplicado = round($precio_bruto * ($descuentoPorcentaje / 100), 2);
 
-                    $totalPresupuesto += max($precio_bruto - $descuentoAplicado, 0);
-                    $totalDescuento += $descuentoAplicado;
-                    $totalHoras += $horas_trabajo;
+                $totalPresupuesto += max($precio_bruto - $descuentoAplicado, 0);
+                $totalDescuento += $descuentoAplicado;
+                $totalHoras += $horas_trabajo;
 
-                    $datosItem = [
-                        'appointment_id' => $id,
-                        'horas_trabajo' => $horas_trabajo,
-                        'total_precio' => $precio_mano_obra,
-                        'descuento' => $descuentoPorcentaje,
-                        'texto' => $request->textos[$index] ?? '',
-                        'updated_at' => now(),
-                    ];
+                $datosItem = [
+                    'appointment_id' => $id,
+                    'horas_trabajo' => $horas_trabajo,
+                    'total_precio' => $precio_mano_obra,
+                    'descuento' => $descuentoPorcentaje,
+                    'texto' => $request->textos[$index] ?? '',
+                    'updated_at' => now(),
+                ];
 
-                    if ($hasPrecioMaterial) {
-                        $datosItem['precio_material'] = $precio_material;
-                    }
-
-                    if (isset($componentesActuales[$componente_id])) {
-                        DB::table('appointment_component')
-                            ->where('id', $componentesActuales[$componente_id])
-                            ->update($datosItem);
-                        unset($componentesActuales[$componente_id]);
-                    } else {
-                        $datosItem['componente_id'] = $componente_id;
-                        $datosItem['created_at'] = now();
-                        DB::table('appointment_component')->insert($datosItem);
-                    }
+                if ($hasPrecioMaterial) {
+                    $datosItem['precio_material'] = $precio_material;
                 }
 
-                // Eliminar componentes que ya no están
-                if (!empty($componentesActuales)) {
+                if (isset($componentesActuales[$componente_id])) {
                     DB::table('appointment_component')
-                        ->whereIn('id', $componentesActuales)
-                        ->delete();
+                        ->where('id', $componentesActuales[$componente_id])
+                        ->update($datosItem);
+                    unset($componentesActuales[$componente_id]);
+                } else {
+                    $datosItem['componente_id'] = $componente_id;
+                    $datosItem['created_at'] = now();
+                    DB::table('appointment_component')->insert($datosItem);
                 }
-
-                // Actualizar totales
-                DB::table('appointments')
-                    ->where('id', $id)
-                    ->update([
-                        'horas_total' => $totalHoras,
-                        'tiempo_reparacion' => $totalHoras,
-                        'precio_total' => $totalPresupuesto,
-                        'descuento' => $totalDescuento,
-                        'idprograma' => $request->idprograma,
-                        'calendario' => $request->calendario
-                    ]);
             }
+
+            // Eliminar componentes que ya no están
+            if (!empty($componentesActuales)) {
+                DB::table('appointment_component')
+                    ->whereIn('id', $componentesActuales)
+                    ->delete();
+            }
+
+            // Actualizar totales
+            DB::table('appointments')
+                ->where('id', $id)
+                ->update([
+                    'horas_total' => $totalHoras,
+                    'tiempo_reparacion' => $totalHoras,
+                    'precio_total' => $totalPresupuesto,
+                    'descuento' => $totalDescuento,
+                    'idprograma' => $request->idprograma,
+                    'calendario' => $request->calendario
+                ]);
 
             DB::commit();
 
@@ -622,7 +620,7 @@ public function index(Request $request)
                 'presupuesto_id' => $id,
                 'error'          => $e->getMessage(),
             ]);
-            return redirect()->back()->with('error', 'Error al actualizar el presupuesto: ' . $e->getMessage());
+            return redirect()->back()->withInput()->with('error', 'Error al actualizar el presupuesto. Inténtalo de nuevo.');
         }
     }
 

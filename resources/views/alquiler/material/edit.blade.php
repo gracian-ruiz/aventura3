@@ -1,7 +1,7 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="w-full px-4 sm:px-6 lg:px-10 mt-8 bg-white shadow-md rounded-lg p-4 sm:p-6">
+<div class="w-full mt-8 bg-white shadow-md rounded-lg p-4 sm:p-6">
     <h1 class="text-2xl font-bold text-center mb-6">Editar Material</h1>
 
     @if(session('error'))
@@ -81,17 +81,17 @@
         <!-- Precio por Día -->
         <div class="mb-4">
             <label for="precio_dia" class="block text-gray-700 font-semibold mb-2">Precio por Día (€)</label>
-            <input type="number" step="0.01" name="precio_dia" id="precio_dia" value="{{ old('precio_dia', $material->precio_dia) }}" class="w-full border px-4 py-2 rounded-md" required>
+            <input type="number" step="0.01" name="precio_dia" id="precio_dia" value="{{ old('precio_dia', $material->precio_dia) }}" @readonly(!Auth::user()->isAdmin()) class="w-full border px-4 py-2 rounded-md" required>
         </div>
 
         <div class="mb-4">
             <label for="amortizacion" class="block text-gray-700 font-semibold mb-2">Amortizacion (€)</label>
-            <input type="number" step="0.01" name="amortizacion" id="amortizacion" value="{{ old('amortizacion', $material->amortizacion) }}" class="w-full border px-4 py-2 rounded-md" required>
+            <input type="number" step="0.01" name="amortizacion" id="amortizacion" value="{{ old('amortizacion', $material->amortizacion) }}" @readonly(!Auth::user()->isAdmin()) class="w-full border px-4 py-2 rounded-md" required>
         </div>
 
         <div class="mb-4">
             <label for="reserva_precio" class="block text-gray-700 font-semibold mb-2">Precio de la reserva (€)</label>
-            <input type="number" step="0.01" name="reserva_precio" id="reserva_precio" value="{{ old('reserva_precio', $material->reserva_precio) }}" class="w-full border px-4 py-2 rounded-md">
+            <input type="number" step="0.01" name="reserva_precio" id="reserva_precio" value="{{ old('reserva_precio', $material->reserva_precio) }}" @readonly(!Auth::user()->isAdmin()) class="w-full border px-4 py-2 rounded-md">
         </div>
 
         <!-- Botones -->

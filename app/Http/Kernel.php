@@ -69,6 +69,7 @@ class Kernel extends HttpKernel
 
     protected $routeMiddleware = [
         'admin' => \App\Http\Middleware\AdminMiddleware::class,
+        'solo.admin' => \App\Http\Middleware\SoloAdminMiddleware::class,
         'taller' => \App\Http\Middleware\TallerMiddleware::class,
         'user' => \App\Http\Middleware\ClienteMiddleware::class,
 

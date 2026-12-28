@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="w-full px-4 sm:px-6 lg:px-10 mt-6">
+<div class="w-full mt-6">
     <h1 class="app-title text-center mb-4">Calendario Asignado</h1>
     <div class="app-calendar-shell">
         <div id="calendar" class="app-calendar"></div>

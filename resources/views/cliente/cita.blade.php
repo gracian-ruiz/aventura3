@@ -1,7 +1,7 @@
 @extends('layouts.app-cliente')
 
 @section('content')
-<div class="container mt-5">
+<div class="w-full mt-5">
     <h2 class="text-center mb-4">Pedir Cita para {{ $bike->marca }} - {{ $bike->nombre }}</h2>
 
     {{-- ✅ Mensaje de éxito al crear la cita --}}

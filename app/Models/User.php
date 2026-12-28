@@ -23,6 +23,7 @@ class User extends Authenticatable
         'password',
         'role',
         'telefono',
+        'dni',
     ];
 
     /**
@@ -48,6 +49,12 @@ class User extends Authenticatable
     public function isAdmin()
     {
         return $this->role === 'admin';
+    }
+
+    /** Cuenta del taller (no es un cliente) */
+    public function esPersonal(): bool
+    {
+        return !in_array($this->role, ['user', 'premium'], true);
     }
 
     public function isUser()

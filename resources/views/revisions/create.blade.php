@@ -7,7 +7,7 @@
     ['name' => 'Crear Revisión']
 ]" />
 
-<div class="container mx-auto max-w-2xl px-4 sm:px-6 lg:px-8 mt-8">
+<div class="w-full mt-8">
     <h1 class="text-2xl font-bold text-center mb-4">Nueva Revisión para {{ $bike->nombre }}</h1>
 
     <form action="{{ route('bikes.revisions.store', $bike->id) }}" method="POST" class="bg-white shadow-md rounded-lg p-6">

@@ -1,7 +1,7 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+<div class="w-full mt-8">
     <h1 class="text-2xl font-bold text-center mb-6">Crear Alquiler</h1>
 
     @if ($errors->any())

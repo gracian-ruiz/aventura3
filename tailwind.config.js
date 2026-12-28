@@ -9,6 +9,9 @@ export default {
         './resources/views/**/*.blade.php',
     ],
 
+    // Clases que las vistas forman con el valor de la prioridad
+    safelist: ['app-badge-priority-normal', 'app-badge-priority-urgente', 'app-badge-priority-premium'],
+
     theme: {
         extend: {
             fontFamily: {

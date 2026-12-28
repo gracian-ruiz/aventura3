@@ -122,7 +122,7 @@ class WhatsAppCloudApiTest extends TestCase
             ]],
         ];
 
-        $response = $this->postJson('/api/whatsapp/webhook', $payload);
+        $response = $this->enviarWebhookFirmado($payload);
 
         $response->assertOk();
         $response->assertJson(['status' => 'ok']);
@@ -156,7 +156,7 @@ class WhatsAppCloudApiTest extends TestCase
             ]],
         ];
 
-        $response = $this->postJson('/api/whatsapp/webhook', $payload);
+        $response = $this->enviarWebhookFirmado($payload);
 
         $response->assertOk();
         $this->assertDatabaseHas('whatsapp_messages', [
@@ -165,6 +165,51 @@ class WhatsAppCloudApiTest extends TestCase
             'to_phone' => '34600111222',
             'direction' => 'inbound',
             'body' => 'Hola',
+        ]);
+    }
+
+    /** @test */
+    public function el_webhook_rechaza_avisos_sin_firma_o_con_firma_falsa()
+    {
+        config()->set('services.whatsapp.app_secret', 'clave-de-prueba');
+        $payload = ['object' => 'whatsapp_business_account', 'entry' => []];
+
+        $this->postJson('/api/whatsapp/webhook', $payload)->assertForbidden();
+
+        $this->postJson('/api/whatsapp/webhook', $payload, [
+            'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'otra-clave'),
+        ])->assertForbidden();
+
+        // Firma auténtica, pero de otro contenido: el mensaje se ha manipulado.
+        $this->postJson('/api/whatsapp/webhook', $payload, [
+            'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', '{}', 'clave-de-prueba'),
+        ])->assertForbidden();
+    }
+
+    /** @test */
+    public function el_webhook_no_acepta_nada_si_falta_la_clave_secreta()
+    {
+        config()->set('services.whatsapp.app_secret', null);
+
+        $this->postJson('/api/whatsapp/webhook', ['entry' => []], [
+            'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', '{"entry":[]}', ''),
+        ])->assertStatus(503);
+    }
+
+    /** @test */
+    public function la_verificacion_del_webhook_falla_si_no_hay_token_configurado()
+    {
+        config()->set('services.whatsapp.verify_token', null);
+
+        $this->get('/api/whatsapp/webhook?hub.mode=subscribe&hub.challenge=12345')->assertForbidden();
+    }
+
+    private function enviarWebhookFirmado(array $payload)
+    {
+        config()->set('services.whatsapp.app_secret', 'clave-de-prueba');
+
+        return $this->postJson('/api/whatsapp/webhook', $payload, [
+            'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'clave-de-prueba'),
         ]);
     }
 }

@@ -1,7 +1,7 @@
 @extends('layouts.app-cliente')
 
 @section('content')
-<div class="container mt-4">
+<div class="w-full mt-4">
 
     {{-- ✅ Mensaje de éxito si la cita se creó correctamente --}}
     @if(session('success'))

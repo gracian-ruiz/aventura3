@@ -1,7 +1,7 @@
 @extends('layouts.app-cliente')
 
 @section('content')
-<div class="container mt-4">
+<div class="w-full mt-4">
     <h1 class="text-center mb-5">🔧 Revisiones de {{ $bike->marca }} - {{ $bike->nombre }}</h1>
 
     @if($revisiones->isEmpty())

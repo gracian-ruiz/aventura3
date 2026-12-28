@@ -1,7 +1,7 @@
 @extends('layouts.app-cliente')
 
 @section('content')
-<div class="container mt-4">
+<div class="w-full mt-4">
     <h1 class="text-center mb-4">
         @if($appointment->estado === 'en proceso')
             🔧 Reparación en Curso #{{ $appointment->id }}

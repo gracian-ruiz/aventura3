@@ -1,7 +1,7 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="w-full px-4 sm:px-6 lg:px-10 mt-8">
+<div class="w-full mt-8">
     <h1 class="text-2xl font-bold mb-4">Editar Alquiler</h1>
 
     {{-- Formulario para actualizar datos del alquiler --}}

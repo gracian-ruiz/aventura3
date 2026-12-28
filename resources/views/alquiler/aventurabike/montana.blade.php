@@ -1,7 +1,7 @@
 @extends('layouts.app3')
 
 @section('content')
-<div class="container mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 mt-8 bg-white shadow-md rounded-lg p-6">
+<div class="w-full mt-8 bg-white shadow-md rounded-lg p-6">
 <div class="text-right mb-3">
     <a href="{{ url('lang/es') }}" class="px-3 py-1 border rounded {{ app()->getLocale() === 'es' ? 'bg-gray-800 text-white' : 'bg-gray-200' }}">
         🇪🇸 ES
@@ -251,7 +251,7 @@
 
 <div>
     <main class="flex-grow" id="modelos">
-    <div class="container py-4">
+    <div class="w-full py-4">
         <div class="row g-3">
 
             <!-- MTB 29 -->

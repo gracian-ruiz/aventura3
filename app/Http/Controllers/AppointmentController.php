@@ -996,7 +996,7 @@ class AppointmentController extends Controller
             $usuarioTallerId   = auth()->id();
             $tiempoTotalRestado = 0;
 
-            foreach ($request->componentes as $component) {
+            foreach ($request->input('componentes', []) as $component) {
                 $checked = isset($component['checked']) ? true : false;
 
                 $pivot = DB::table('appointment_component')

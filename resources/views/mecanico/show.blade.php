@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="w-full lg:max-w-5xl mx-auto app-panel p-6">
+<div class="w-full app-panel p-6">
     <h2 class="app-title mb-4">Detalles de la Cita</h2>
 
     @if ($appointment->isNotEmpty())

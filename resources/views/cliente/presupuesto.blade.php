@@ -1,7 +1,7 @@
 @extends('layouts.app-cliente')
 
 @section('content')
-<div class="container mt-5">
+<div class="w-full mt-5">
     <h2 class="text-center mb-4">📋 Presupuesto de Reparación</h2>
 
     <div class="card shadow-sm border-0 mb-4">

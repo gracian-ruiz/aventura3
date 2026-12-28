@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="w-full px-4 sm:px-6 lg:px-10 mt-8">
+<div class="w-full mt-8">
     <div class="bg-white p-4 sm:p-6 rounded-lg shadow-md">
     <h2 class="text-2xl font-bold mb-4">Editar Presupuesto</h2>
 

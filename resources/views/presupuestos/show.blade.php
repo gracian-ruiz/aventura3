@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="max-w-4xl mx-auto bg-white p-6 rounded-lg shadow-md">
+<div class="w-full bg-white p-6 rounded-lg shadow-md">
     <h1 class="text-2xl font-bold mb-4">Detalles del Presupuesto</h1>
 
     <p><strong>ID:</strong> {{ $presupuesto->id }}</p>

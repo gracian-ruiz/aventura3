@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="w-full px-4 sm:px-6 lg:px-10 mt-8">
+<div class="w-full mt-8">
     <h1 class="text-2xl font-bold text-center mb-4">Gestión de Componentes</h1>
 
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
@@ -19,9 +19,11 @@
             </form>
         </div>
 
-        <a href="{{ route('components.create') }}" class="px-4 py-2 bg-green-500 text-white rounded-md hover:bg-green-600">
+        @if (Auth::user()->isAdmin())
+            <a href="{{ route('components.create') }}" class="px-4 py-2 bg-green-500 text-white rounded-md hover:bg-green-600">
             + Nuevo Componente
         </a>
+        @endif
     </div>
 
     @if (session('success'))
@@ -30,47 +32,67 @@
         </div>
     @endif
 
-    <div class="overflow-x-auto">
-        <table class="min-w-full bg-white shadow-md rounded-lg">
-            <thead class="bg-gray-800 text-white">
+    <div class="app-list-wrap mt-6">
+        <table class="app-list">
+            <thead>
                 <tr>
-                    <th class="py-2 px-4 text-left">ID</th>
-                    <th class="py-2 px-4 text-left">Nombre</th>
-                    <th class="py-2 px-4 text-left">Preaviso (días)</th>
-                    <th class="py-2 px-4 text-left">Intervalo de Revisión (días)</th>
-                    <th class="py-2 px-4 text-left">Minutos Taller</th>
-                    <th class="py-2 px-4 text-left">Precio (€)</th>
-                    <th class="py-2 px-4 text-left">Orden</th> <!-- Nueva columna Orden -->
-                    <th class="py-2 px-4 text-left">Descripcion</th>
-                    <th class="py-2 px-4 text-left">Enviar mensaje</th>
-                    <th class="py-2 px-4 text-center">Acciones</th>
+                    <th scope="col" class="app-list-id">ID</th>
+                    <th scope="col">Componente</th>
+                    <th scope="col" class="app-list-num">Precio</th>
+                    <th scope="col" class="app-list-num">Tiempo</th>
+                    <th scope="col" class="app-list-num">Revisar cada</th>
+                    <th scope="col" class="app-list-num">Preaviso</th>
+                    <th scope="col" class="app-list-num">Orden</th>
+                    <th scope="col">Envía mensaje</th>
+                    <th scope="col" class="app-list-actions">Acciones</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-300">
-                @foreach ($components as $component)
-                    <tr class="hover:bg-gray-100">
-                        <td class="py-2 px-4">{{ $component->id }}</td>
-                        <td class="py-2 px-4">{{ $component->nombre }}</td>
-                        <td class="py-2 px-4">{{ $component->fecha_preaviso ?? 'N/A' }} días</td>
-                        <td class="py-2 px-4">{{ $component->fecha_revision ?? 'N/A' }} días</td>
-                        <td class="py-2 px-4">{{ $component->hora_taller ?? 'N/A' }} Minutos</td>
-                        <td class="py-2 px-4">{{ $component->precio }} €</td>
-                        <td class="py-2 px-4">{{ $component->orden ?? 'N/A' }}</td> <!-- Mostrar el campo Orden -->
-                        <td class="py-2 px-4">{{ $component->descripcion }}</td>
-                        <td class="py-2 px-4">{{ $component->enviar_mensaje ? 'Sí' : 'No' }}</td>
-                        <td class="py-2 px-4 text-center">
-                            <a href="{{ route('components.edit', $component->id) }}" class="px-3 py-1 bg-yellow-500 text-white rounded-md hover:bg-yellow-600">Editar</a>
-                            
-                            <form action="{{ route('components.destroy', $component->id) }}" method="POST" class="inline-block">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="px-3 py-1 bg-red-500 text-white rounded-md hover:bg-red-600" onclick="return confirm('¿Seguro que quieres eliminar este componente?')">
-                                    Eliminar
-                                </button>
-                            </form>
+            <tbody>
+                @forelse ($components as $component)
+                    <tr>
+                        <td data-label="ID" class="app-list-id">
+                            {{ $component->id }}
+                        </td>
+                        <td data-label="Componente">
+                            <span class="app-list-main">{{ $component->nombre }}</span>
+                            <span class="app-list-sub">{{ $component->descripcion }}</span>
+                        </td>
+                        <td data-label="Precio" class="app-list-num">
+                            {{ number_format((float) $component->precio, 2, ',', '.') }} €
+                        </td>
+                        <td data-label="Tiempo" class="app-list-num">
+                            {{ filled($component->hora_taller) ? $component->hora_taller . ' min' : '—' }}
+                        </td>
+                        <td data-label="Revisar cada" class="app-list-num">
+                            {{ filled($component->fecha_revision) ? $component->fecha_revision . ' días' : '—' }}
+                        </td>
+                        <td data-label="Preaviso" class="app-list-num">
+                            {{ filled($component->fecha_preaviso) ? $component->fecha_preaviso . ' días' : '—' }}
+                        </td>
+                        <td data-label="Orden" class="app-list-num">
+                            {{ $component->orden ?? '—' }}
+                        </td>
+                        <td data-label="Envía mensaje">
+                            {{ $component->enviar_mensaje ? 'Sí' : 'No' }}
+                        </td>
+                        <td data-label="Acciones" class="app-list-actions">
+                            <div class="app-acts">
+                                @if (Auth::user()->isAdmin())
+                                    <a href="{{ route('components.edit', $component->id) }}" class="app-act">Editar</a>
+                                @endif
+                                @if (Auth::user()->isAdmin())
+                                    <form action="{{ route('components.destroy', $component->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar este componente?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="app-act app-act-danger">Eliminar</button>
+                                    </form>
+                                @endif
+                            </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr><td colspan="9" class="app-list-empty">No hay componentes.</td></tr>
+                @endforelse
             </tbody>
         </table>
     </div>

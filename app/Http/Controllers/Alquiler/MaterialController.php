@@ -68,6 +68,11 @@ class MaterialController extends Controller
             'reserva_precio' => 'required|numeric',
         ]);
     
+        // Los precios del material solo los cambia un administrador
+        if (!$request->user()->isAdmin()) {
+            unset($validated['precio_dia'], $validated['amortizacion'], $validated['reserva_precio']);
+        }
+
         $material->update($validated);
     
         return redirect()->route('material.index')->with('success', 'Material actualizado.');

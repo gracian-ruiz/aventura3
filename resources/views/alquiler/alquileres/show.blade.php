@@ -1,7 +1,7 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="container py-4">
+<div class="w-full py-4">
     <h1 class="app-title mb-4">Detalle del Alquiler <span class="text-muted">#{{ $alquiler->id }}</span></h1>
 
     <!-- Estado del alquiler -->

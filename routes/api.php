@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\WhatsAppWebhookController;
+use App\Http\Middleware\VerificarFirmaMeta;
 
 /*
 |--------------------------------------------------------------------------
@@ -25,6 +26,8 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 |--------------------------------------------------------------------------
 | URL de devolución de llamada: {APP_URL}/api/whatsapp/webhook
 | Identificador de verificación: ver WHATSAPP_VERIFY_TOKEN en .env
+| Firma de los avisos (POST): ver WHATSAPP_APP_SECRET en .env
 */
 Route::get('/whatsapp/webhook', [WhatsAppWebhookController::class, 'verify']);
-Route::post('/whatsapp/webhook', [WhatsAppWebhookController::class, 'receive']);
+Route::post('/whatsapp/webhook', [WhatsAppWebhookController::class, 'receive'])
+    ->middleware(VerificarFirmaMeta::class);

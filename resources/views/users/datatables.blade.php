@@ -3,7 +3,7 @@
 @section('content')
     <h1 class="text-2xl font-bold text-center mt-6 mb-6">Usuarios - DataTables</h1>
 
-    <div class="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-8">
+    <div class="w-full mt-8">
         <div class="bg-white shadow-md rounded-lg p-6">
             <table id="users-table" class="w-full border-collapse rounded-lg shadow text-center">
                 <thead class="bg-gray-900 text-white">

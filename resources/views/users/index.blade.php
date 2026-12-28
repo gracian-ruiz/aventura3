@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="w-full mt-8 px-4 sm:px-6 lg:px-10">
+<div class="w-full mt-8">
     <h1 class="app-title text-center mb-4">Gestión de Usuarios</h1>
     
     <!-- Formulario de Búsqueda -->
@@ -39,61 +39,56 @@
     @endif
 
     <!-- Tabla de Usuarios -->
-    <div class="overflow-x-auto mt-6">
-        <table class="min-w-full bg-white shadow-md rounded-lg table-mobile-friendly">
-            <thead class="bg-gray-800 text-white">
+    <div class="app-list-wrap mt-6">
+        <table class="app-list">
+            <thead>
                 <tr>
-                    <th class="py-2 px-4 text-left">ID</th>
-                    <th class="py-2 px-4 text-left">Nombre</th>
-                    <th class="py-2 px-4 text-left">Email</th>
-                    <th class="py-2 px-4 text-left">Teléfono</th>
-                    <th class="py-2 px-4 text-left">Bicicletas</th>
-                    <th class="py-2 px-4 text-left">Presupuesto</th>
-                    @if(in_array(Auth::user()->role, ['admin', 'taller', 'mecanico'], true))
-                        <th class="py-2 px-4 text-center">Acciones</th>
-                    @endif
+                    <th scope="col" class="app-list-id">ID</th>
+                    <th scope="col">Cliente</th>
+                    <th scope="col">Teléfono</th>
+                    <th scope="col">Bicicletas</th>
+                    <th scope="col" class="app-list-actions">Acciones</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-300">
-                @foreach ($users as $user)
-                    <tr class="hover:bg-gray-100">
-                        <td class="py-2 px-4">{{ $user->id }}</td>
-                        <td class="py-2 px-4">{{ $user->name }}</td>
-                        <td class="py-2 px-4">{{ $user->email }}</td>
-                        <td class="py-2 px-4">{{ $user->telefono }}</td>
-                        <td class="py-2 px-4">
-                            <a href="{{ route('users.bikes', $user->id) }}" 
-                               class="inline-flex items-center px-3 py-2 {{ $user->bikes->isEmpty() ? 'bg-green-500 hover:bg-green-600' : 'bg-blue-500 hover:bg-blue-600' }} text-white rounded-md transition">
-                                <i class="bi bi-bicycle mr-2"></i>
-                                @if($user->bikes->isEmpty())
-                                    Añadir Bicicleta
-                                @else
-                                    Ver Bicicletas ({{ $user->bikes->count() }})
+            <tbody>
+                @forelse ($users as $user)
+                    <tr>
+                        <td data-label="ID" class="app-list-id">
+                            {{ $user->id }}
+                        </td>
+                        <td data-label="Cliente">
+                            <span class="app-list-main">{{ $user->name }}</span>
+                            <span class="app-list-sub">{{ $user->email }}</span>
+                        </td>
+                        <td data-label="Teléfono">
+                            {{ $user->telefono ?: '—' }}
+                        </td>
+                        <td data-label="Bicicletas">
+                            <a href="{{ route('users.bikes', $user->id) }}" class="app-act">
+                                {{ $user->bikes->isEmpty() ? 'Añadir bicicleta' : ($user->bikes->count() === 1 ? 'Ver 1 bicicleta' : 'Ver ' . $user->bikes->count() . ' bicicletas') }}
+                            </a>
+                        </td>
+                        <td data-label="Acciones" class="app-list-actions">
+                            <div class="app-acts">
+                                <a href="{{ route('presupuestos.create', $user->id) }}" class="app-act app-act-primary">Crear presupuesto</a>
+                                @if (in_array(Auth::user()->role, ['admin', 'taller', 'mecanico'], true))
+                                    @if (Auth::user()->isAdmin() || !$user->esPersonal())
+                                        <a href="{{ route('users.edit', $user->id) }}" class="app-act">Editar</a>
+                                    @endif
+                                    @if (Auth::user()->isAdmin())
+                                        <form action="{{ route('users.destroy', $user->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar este usuario?')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="app-act app-act-danger">Eliminar</button>
+                                        </form>
+                                    @endif
                                 @endif
-                            </a>
+                            </div>
                         </td>
-                        
-                        <td>
-                            <a href="{{ route('presupuestos.create', $user->id) }}" class="app-btn app-btn-success">
-                                Crear Presupuesto
-                            </a>
-                        </td>
-                        
-                        @if(in_array(Auth::user()->role, ['admin', 'taller', 'mecanico'], true))
-                            <td class="py-2 px-4 text-center">
-                                <a href="{{ route('users.edit', $user->id) }}" class="px-3 py-1 bg-yellow-500 text-white rounded-md hover:bg-yellow-600">Editar</a>
-
-                                <form action="{{ route('users.destroy', $user->id) }}" method="POST" class="inline-block">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="px-3 py-1 bg-red-500 text-white rounded-md hover:bg-red-600" onclick="return confirm('¿Seguro que quieres eliminar este usuario?')">
-                                        Eliminar
-                                    </button>
-                                </form>
-                            </td>
-                        @endif
                     </tr>
-                @endforeach
+                @empty
+                    <tr><td colspan="5" class="app-list-empty">No se ha encontrado ningún usuario.</td></tr>
+                @endforelse
             </tbody>
         </table>
     </div>

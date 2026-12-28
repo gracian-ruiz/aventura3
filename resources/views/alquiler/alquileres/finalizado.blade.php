@@ -1,7 +1,7 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-8">
+<div class="w-full mt-8">
     <h1 class="text-2xl font-bold text-center mb-6">Listado de Alquileres Finalizado</h1>
 
     <!-- Mensaje de éxito -->
@@ -25,45 +25,53 @@
         </form>
 
     <!-- Tabla de Alquileres -->
-    <div class="overflow-x-auto mt-6">
-        <table class="min-w-full bg-white shadow-md rounded-lg">
-            <thead class="bg-gray-800 text-white">
+    <div class="app-list-wrap mt-6">
+        <table class="app-list">
+            <thead>
                 <tr>
-                    <th class="py-2 px-4 text-left">ID</th>
-                    <th class="py-2 px-4 text-left">Usuario</th>
-                    <th class="py-2 px-4 text-left">Fecha inicio</th>
-                    <th class="py-2 px-4 text-left">Fecha fin</th>
-                    <th class="py-2 px-4 text-left">Días</th>
-                    <th class="py-2 px-4 text-left">Estado</th>
-                    <th class="py-2 px-4 text-left">Total (€)</th>
-                    <th class="py-2 px-4 text-left">Acciones</th>
-                    <th class="py-2 px-4 text-left">Ver</th>
+                    <th scope="col" class="app-list-id">ID</th>
+                    <th scope="col">Cliente</th>
+                    <th scope="col" class="whitespace-nowrap">Desde</th>
+                    <th scope="col" class="whitespace-nowrap">Hasta</th>
+                    <th scope="col" class="app-list-num">Días</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col" class="app-list-num">Total</th>
+                    <th scope="col" class="app-list-actions">Acciones</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-300">
-                @forelse($alquileres as $alquiler)
-                <tr class="hover:bg-gray-100">
-                    <td class="py-2 px-4">{{ $alquiler->id }}</td>
-                    <td class="py-2 px-4">{{ $alquiler->usuario->nombre ?? '—' }}</td>
-                    <td class="py-2 px-4">{{ $alquiler->fecha_inicio }}</td>
-                    <td class="py-2 px-4">{{ $alquiler->fecha_fin }}</td>
-                    <td class="py-2 px-4">{{ $alquiler->total_dias }}</td>
-                    <td class="py-2 px-4 capitalize">{{ $alquiler->estado }}</td>
-                    <td class="py-2 px-4">{{ number_format($alquiler->total_precio, 2) }} €</td>
-                    <td class="py-2 px-4">
-                        <a href="{{ route('alquileres.edit', $alquiler) }}" class="text-blue-600 hover:underline">Editar</a>
-                    </td>
-                    <td class="py-2 px-4">
-                        <a href="{{ route('alquileres.show', $alquiler->id) }}"class="text-blue-600 hover:underline">Ver</a>
-                    </td>                
-                </tr> 
-            
-                @empty
+            <tbody>
+                @forelse ($alquileres as $alquiler)
                     <tr>
-                        <td colspan="7" class="py-4 px-4 text-center text-gray-500">
-                            No hay alquileres registrados.
+                        <td data-label="ID" class="app-list-id">
+                            {{ $alquiler->id }}
+                        </td>
+                        <td data-label="Cliente">
+                            <span class="app-list-main">{{ $alquiler->usuario->nombre ?? '—' }}</span>
+                        </td>
+                        <td data-label="Desde" class="whitespace-nowrap">
+                            {{ $alquiler->fecha_inicio ? \Carbon\Carbon::parse($alquiler->fecha_inicio)->format('d/m/Y') : '—' }}
+                        </td>
+                        <td data-label="Hasta" class="whitespace-nowrap">
+                            {{ $alquiler->fecha_fin ? \Carbon\Carbon::parse($alquiler->fecha_fin)->format('d/m/Y') : '—' }}
+                        </td>
+                        <td data-label="Días" class="app-list-num">
+                            {{ $alquiler->total_dias }}
+                        </td>
+                        <td data-label="Estado">
+                            <span class="app-status">{{ ucfirst($alquiler->estado) }}</span>
+                        </td>
+                        <td data-label="Total" class="app-list-num">
+                            {{ number_format((float) $alquiler->total_precio, 2, ',', '.') }} €
+                        </td>
+                        <td data-label="Acciones" class="app-list-actions">
+                            <div class="app-acts">
+                                <a href="{{ route('alquileres.show', $alquiler->id) }}" class="app-act app-act-primary">Ver</a>
+                                <a href="{{ route('alquileres.edit', $alquiler) }}" class="app-act">Editar</a>
+                            </div>
                         </td>
                     </tr>
+                @empty
+                    <tr><td colspan="8" class="app-list-empty">No hay alquileres registrados.</td></tr>
                 @endforelse
             </tbody>
         </table>

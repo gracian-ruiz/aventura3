@@ -8,6 +8,7 @@ use App\Models\Bike;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use App\Http\Requests\UserRequest;
 
 class UserController extends Controller
@@ -51,6 +52,7 @@ class UserController extends Controller
                 'name' => $request->name,
                 'email' => $request->email,
                 'telefono' => $request->telefono,
+                'dni' => $request->dni,
                 'password' => Hash::make($request->password),
                 'role' => $request->role,
             ]);
@@ -62,20 +64,39 @@ class UserController extends Controller
         }
     }
     
+    /** Las cuentas del personal solo las gestiona un administrador */
+    private function protegerPersonal(User $user): void
+    {
+        abort_if($user->esPersonal() && !auth()->user()->isAdmin(), 403, 'Solo un administrador puede modificar las cuentas del personal.');
+    }
+
     public function edit(User $user)
     {
+        $this->protegerPersonal($user);
+
         return view('users.edit', compact('user'));
     }
 
     public function update(UserRequest $request, User $user)
     {
+        $this->protegerPersonal($user);
+
         try {
-            $user->update([
+            $user->fill([
                 'name' => $request->name,
                 'email' => $request->email,
                 'telefono' => $request->telefono,
-                'role' => $request->role,
+                'dni' => $request->dni,
+                'role' => auth()->user()->isAdmin() ? $request->role : $user->role,
             ]);
+
+            // La contraseña solo cambia si se ha escrito una nueva
+            if ($request->filled('password')) {
+                $user->password = Hash::make($request->password);
+                $user->setRememberToken(Str::random(60));
+            }
+
+            $user->save();
         } catch (\Exception $e) {
             Log::error('Error al actualizar usuario', ['user_id' => $user->id, 'error' => $e->getMessage()]);
             return back()->withErrors(['error' => 'Error al actualizar el usuario.'])->withInput();

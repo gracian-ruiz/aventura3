@@ -4,10 +4,20 @@
 <x-breadcrumbs :items="[
     ['name' => 'Inicio', 'url' => route('dashboard')],
     ['name' => 'Usuarios', 'url' => route('users.index')],
-    ['name' => 'Editar Componente']
+    ['name' => 'Editar Usuario']
 ]" />
-<div class="w-full px-4 sm:px-6 lg:px-10 mt-8 bg-white shadow-md rounded-lg p-4 sm:p-6">
+<div class="w-full mt-8 bg-white shadow-md rounded-lg p-4 sm:p-6">
     <h1 class="text-2xl font-bold text-center mb-6">Editar Usuario</h1>
+
+    @if ($errors->any())
+        <div class="mb-4 p-4 bg-red-200 text-red-700 rounded">
+            <ul>
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
     <form action="{{ route('users.update', $user->id) }}" method="POST">
         @csrf
@@ -32,15 +42,37 @@
                    class="w-full border px-4 py-2 rounded-md" placeholder="Ejemplo: 612345678" required>
         </div>
 
+        <!-- DNI -->
+        <div class="mb-4">
+            <label for="dni" class="block text-gray-700 font-semibold mb-2">DNI (opcional)</label>
+            <input type="text" id="dni" name="dni" value="{{ old('dni', $user->dni) }}" maxlength="20" autocomplete="off" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" placeholder="Ejemplo: 12345678Z">
+        </div>
+
+        <!-- Contraseña -->
+        <div class="mb-4">
+            <label for="password" class="block text-gray-700 font-semibold mb-2">Nueva contraseña (opcional)</label>
+            <input type="password" id="password" name="password" minlength="6" autocomplete="new-password" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400">
+            <p class="text-sm text-gray-600 mt-1">Déjala en blanco para mantener la actual.</p>
+        </div>
+        <div class="mb-4">
+            <label for="password_confirmation" class="block text-gray-700 font-semibold mb-2">Repetir nueva contraseña</label>
+            <input type="password" id="password_confirmation" name="password_confirmation" autocomplete="new-password" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400">
+        </div>
+
         <!-- Rol -->
         <div class="mb-4">
             <label for="role" class="block text-gray-700 font-semibold mb-2">Rol</label>
+            @if (Auth::user()->isAdmin())
             <select id="role" name="role" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" required>
-                <option value="user" {{ $user->role === 'user' ? 'selected' : '' }}>Usuario</option>
-                <option value="taller" {{ $user->role === 'taller' ? 'selected' : '' }}>Taller</option>
+                <option value="user" {{ $user->role === 'user' ? 'selected' : '' }}>Cliente</option>
+                <option value="taller" {{ $user->role === 'taller' ? 'selected' : '' }}>Taller (mecánico)</option>
                 <option value="admin" {{ $user->role === 'admin' ? 'selected' : '' }}>Administrador</option>
                 <option value="premium" {{ $user->role === 'premium' ? 'selected' : '' }}>Premium</option>
             </select>
+            @else
+                <input type="hidden" name="role" value="{{ $user->role }}">
+                <p>{{ $user->role === 'premium' ? 'Premium' : 'Cliente' }}</p>
+            @endif
         </div>
 
         <!-- Botones -->

@@ -879,7 +879,7 @@ private function recalcularFechasAsignadas()
         $ajusteTiempo = 0; // acumulador de cambios
 
         // Actualizar estado de los componentes seleccionados
-        foreach ($request->componentes as $component) {
+        foreach ($request->input('componentes', []) as $component) {
             $checked = isset($component['checked']) ? true : false;
 
             // Obtener datos actuales del pivote

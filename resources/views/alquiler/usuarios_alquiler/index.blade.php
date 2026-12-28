@@ -1,7 +1,7 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="w-full px-4 sm:px-6 lg:px-10 mt-8">
+<div class="w-full mt-8">
     <h1 class="text-2xl font-bold text-center mb-4">Usuarios de Alquiler</h1>
 
     <!-- Formulario de Búsqueda -->
@@ -32,47 +32,49 @@
     @endif
 
     <!-- Tabla de Usuarios de Alquiler -->
-    <div class="overflow-x-auto mt-6">
-        <table class="min-w-full bg-white shadow-md rounded-lg">
-            <thead class="bg-gray-800 text-white">
+    <div class="app-list-wrap mt-6">
+        <table class="app-list">
+            <thead>
                 <tr>
-                    <th class="py-2 px-4 text-left">ID</th>
-                    <th class="py-2 px-4 text-left">Nombre</th>
-                    <th class="py-2 px-4 text-left">Teléfono</th>
-                    <th class="py-2 px-4 text-left">DNI</th>
-                    <th class="py-2 px-4 text-left">Alquilar</th>
-                    <th class="py-2 px-4 text-center">Acciones</th>
+                    <th scope="col" class="app-list-id">ID</th>
+                    <th scope="col">Cliente</th>
+                    <th scope="col">Teléfono</th>
+                    <th scope="col">DNI</th>
+                    <th scope="col" class="app-list-actions">Acciones</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-300">
-                @foreach ($usuariosAlquiler as $usuario)
-                    <tr class="hover:bg-gray-100">
-                        <td class="py-2 px-4">{{ $usuario->id }}</td>
-                        <td class="py-2 px-4">{{ $usuario->nombre }}</td>
-                        <td class="py-2 px-4">{{ $usuario->telefono }}</td>
-                        <td class="py-2 px-4">{{ $usuario->dni }}</td>
-                        <td class="py-2 px-4">
-                            <a href="{{ route('alquiler.create', ['usuario_alquiler' => $usuario->id]) }}" 
-                                class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded">
-                                 Crear Alquiler
-                             </a>
-                             
-                             
+            <tbody>
+                @forelse ($usuariosAlquiler as $usuario)
+                    <tr>
+                        <td data-label="ID" class="app-list-id">
+                            {{ $usuario->id }}
                         </td>
-                        <td class="py-2 px-4 text-center">
-                            <a href="{{ route('usuarios_alquiler.edit', $usuario->id) }}" 
-                               class="px-3 py-1 bg-yellow-500 text-white rounded-md hover:bg-yellow-600">Editar</a>
-
-                            <form action="{{ route('usuarios_alquiler.destroy', $usuario->id) }}" method="POST" class="inline-block">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="px-3 py-1 bg-red-500 text-white rounded-md hover:bg-red-600" onclick="return confirm('¿Seguro que quieres eliminar este usuario de alquiler?')">
-                                    Eliminar
-                                </button>
-                            </form>
+                        <td data-label="Cliente">
+                            <span class="app-list-main">{{ $usuario->nombre }}</span>
+                        </td>
+                        <td data-label="Teléfono">
+                            {{ $usuario->telefono ?: '—' }}
+                        </td>
+                        <td data-label="DNI">
+                            {{ $usuario->dni ?: '—' }}
+                        </td>
+                        <td data-label="Acciones" class="app-list-actions">
+                            <div class="app-acts">
+                                <a href="{{ route('alquiler.create', ['usuario_alquiler' => $usuario->id]) }}" class="app-act app-act-primary">Crear alquiler</a>
+                                <a href="{{ route('usuarios_alquiler.edit', $usuario->id) }}" class="app-act">Editar</a>
+                                @if (Auth::user()->isAdmin())
+                                    <form action="{{ route('usuarios_alquiler.destroy', $usuario->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar este usuario de alquiler?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="app-act app-act-danger">Eliminar</button>
+                                    </form>
+                                @endif
+                            </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr><td colspan="5" class="app-list-empty">No hay clientes de alquiler.</td></tr>
+                @endforelse
             </tbody>
         </table>
     </div>

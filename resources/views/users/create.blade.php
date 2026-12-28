@@ -7,7 +7,7 @@
     ['name' => 'Crear Usuario']
 ]" />
 
-<div class="container mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 mt-8 bg-white shadow-md rounded-lg p-6">
+<div class="w-full mt-8 bg-white shadow-md rounded-lg p-6">
     <h1 class="text-2xl font-bold text-center mb-6">Crear Nuevo Usuario</h1>
 
     @if(session('error'))
@@ -56,6 +56,15 @@
             @enderror
         </div>
 
+        <!-- DNI -->
+        <div class="mb-4">
+            <label for="dni" class="block text-gray-700 font-semibold mb-2">DNI (opcional)</label>
+            <input type="text" id="dni" name="dni" value="{{ old('dni') }}" maxlength="20" autocomplete="off" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" placeholder="Ejemplo: 12345678Z">
+            @error('dni')
+                <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
+            @enderror
+        </div>
+
         <!-- Contraseña -->
         <div class="mb-4">
             <label for="password" class="block text-gray-700 font-semibold mb-2">Contraseña</label>
@@ -75,9 +84,11 @@
         <div class="mb-4">
             <label for="role" class="block text-gray-700 font-semibold mb-2">Rol</label>
             <select id="role" name="role" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" required>
-                <option value="user" {{ old('role') == 'user' ? 'selected' : '' }}>Usuario</option>
-                <option value="taller" {{ old('role') == 'taller' ? 'selected' : '' }}>Taller</option>
+                <option value="user" {{ old('role') == 'user' ? 'selected' : '' }}>Cliente</option>
+                @if (Auth::user()->isAdmin())
+                <option value="taller" {{ old('role') == 'taller' ? 'selected' : '' }}>Taller (mecánico)</option>
                 <option value="admin" {{ old('role') == 'admin' ? 'selected' : '' }}>Administrador</option>
+                @endif
                 <option value="premium" {{ old('role') == 'premium' ? 'selected' : '' }}>Premium</option>
             </select>
             @error('role')

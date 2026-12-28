@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-8">
+<div class="w-full mt-8">
     <!-- Encabezado -->
     <div class="mb-6">
         <div class="flex items-center justify-between">
@@ -118,55 +118,58 @@
                 <p class="text-sm">Usa el formulario de arriba para añadir la primera bicicleta.</p>
             </div>
         @else
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200">
-                    <thead class="bg-gray-100">
-                        <tr>
-                            <th class="py-3 px-4 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">ID</th>
-                            <th class="py-3 px-4 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Nombre</th>
-                            <th class="py-3 px-4 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Marca</th>
-                            <th class="py-3 px-4 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Año</th>
-                            <th class="py-3 px-4 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Color</th>
-                            <th class="py-3 px-4 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Kilómetros</th>
-                            <th class="py-3 px-4 text-center text-xs font-medium text-gray-700 uppercase tracking-wider">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody class="bg-white divide-y divide-gray-200">
-                        @foreach($bikes as $bike)
-                            <tr class="hover:bg-gray-50 transition">
-                                <td class="py-3 px-4 text-sm font-medium text-gray-900">{{ $bike->id }}</td>
-                                <td class="py-3 px-4 text-sm text-gray-900">{{ $bike->nombre }}</td>
-                                <td class="py-3 px-4 text-sm text-gray-700">{{ $bike->marca }}</td>
-                                <td class="py-3 px-4 text-sm text-gray-700">{{ $bike->anio_modelo }}</td>
-                                <td class="py-3 px-4 text-sm text-gray-700">{{ $bike->color ?? 'N/A' }}</td>
-                                <td class="py-3 px-4 text-sm text-gray-700">{{ $bike->kilometros ?? 'N/A' }}</td>
-                                <td class="py-3 px-4 text-center space-x-2">
-                                    <a href="{{ route('bikes.revisions.index', ['bike' => $bike->id, 'from' => 'user_bikes']) }}" 
-                                       class="inline-block px-3 py-1 bg-blue-500 text-white text-xs rounded-md hover:bg-blue-600 transition">
-                                        <i class="bi bi-wrench"></i> Revisiones
-                                    </a>
-
-                                    <a href="{{ route('bikes.edit', ['bike' => $bike->id, 'from' => 'user_bikes']) }}" 
-                                       class="inline-block px-3 py-1 bg-yellow-500 text-white text-xs rounded-md hover:bg-yellow-600 transition">
-                                        <i class="bi bi-pencil"></i> Editar
-                                    </a>
-
-                                    <form action="{{ route('bikes.destroy', $bike->id) }}" method="POST" class="inline-block">
+    <div class="app-list-wrap">
+        <table class="app-list">
+            <thead>
+                <tr>
+                    <th scope="col" class="app-list-id">ID</th>
+                    <th scope="col">Bicicleta</th>
+                    <th scope="col">Año</th>
+                    <th scope="col">Color</th>
+                    <th scope="col" class="app-list-num">Kilómetros</th>
+                    <th scope="col" class="app-list-actions">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse ($bikes as $bike)
+                    <tr>
+                        <td data-label="ID" class="app-list-id">
+                            {{ $bike->id }}
+                        </td>
+                        <td data-label="Bicicleta">
+                            <span class="app-list-main">{{ $bike->nombre }}</span>
+                            <span class="app-list-sub">{{ $bike->marca }}</span>
+                        </td>
+                        <td data-label="Año">
+                            {{ $bike->anio_modelo ?: '—' }}
+                        </td>
+                        <td data-label="Color">
+                            {{ $bike->color ?: '—' }}
+                        </td>
+                        <td data-label="Kilómetros" class="app-list-num">
+                            {{ filled($bike->kilometros) ? number_format((float) $bike->kilometros, 0, ',', '.') . ' km' : '—' }}
+                        </td>
+                        <td data-label="Acciones" class="app-list-actions">
+                            <div class="app-acts">
+                                <a href="{{ route('bikes.revisions.index', ['bike' => $bike->id, 'from' => 'user_bikes']) }}" class="app-act app-act-primary">Revisiones</a>
+                                <a href="{{ route('bikes.edit', ['bike' => $bike->id, 'from' => 'user_bikes']) }}" class="app-act">Editar</a>
+                                @if (Auth::user()->isAdmin())
+                                    <form action="{{ route('bikes.destroy', $bike->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar esta bicicleta?')">
                                         @csrf
                                         @method('DELETE')
                                         <input type="hidden" name="redirect_to" value="user.bikes">
-                                        <button type="submit" 
-                                                class="px-3 py-1 bg-red-500 text-white text-xs rounded-md hover:bg-red-600 transition"
-                                                onclick="return confirm('¿Estás seguro de eliminar esta bicicleta?')">
-                                            <i class="bi bi-trash"></i> Eliminar
-                                        </button>
+                                        <button type="submit" class="app-act app-act-danger">Eliminar</button>
                                     </form>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
+                                @endif
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6" class="app-list-empty">No hay bicicletas.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
 
             <!-- Paginación -->
             <div class="px-6 py-4 bg-gray-50 border-t border-gray-200">

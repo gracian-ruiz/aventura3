@@ -1,7 +1,7 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="w-full px-4 sm:px-6 lg:px-10 mt-8">
+<div class="w-full mt-8">
     <h1 class="text-2xl font-bold text-center mb-4">Materiales de Alquiler</h1>
 
     <!-- Formulario de Búsqueda -->
@@ -32,66 +32,77 @@
     @endif
 
     <!-- Tabla de Materiales -->
-    <div class="overflow-x-auto mt-6">
-        <table class="min-w-full bg-white shadow-md rounded-lg">
-            <thead class="bg-gray-800 text-white">
+    @php
+        $tipos = [
+            'mtb26' => 'MTB 26',
+            'mtb29' => 'MTB 29',
+            'mtb29doble' => 'MTB 29 Doble',
+            'electricapaseo' => 'Eléctrica Paseo',
+            'electricadoble' => 'Eléctrica Doble',
+            'electricarigida' => 'Eléctrica Rígida',
+            'carretera' => 'Carretera',
+            'paseo' => 'Paseo',
+            'niños' => 'Niños',
+            'casco' => 'Casco',
+            'material' => 'Material',
+            'bidones' => 'Bidones',
+        ];
+    @endphp
+    <div class="app-list-wrap mt-6">
+        <table class="app-list">
+            <thead>
                 <tr>
-                    <th class="py-2 px-4 text-left">ID</th>
-                    <th class="py-2 px-4 text-left">Tipo</th>
-                    <th class="py-2 px-4 text-left">Modelo</th>
-                    <th class="py-2 px-4 text-left">Talla</th>
-                    <th class="py-2 px-4 text-left">Estado</th>
-                    <th class="py-2 px-4 text-left">Precio/día (€)</th>
-                    <th class="py-2 px-4 text-left">Amortización (€)</th>
-                    <th class="py-2 px-4 text-left">Precio Reserva (€)</th>
-                    <th class="py-2 px-4 text-center">Acciones</th>
+                    <th scope="col" class="app-list-id">ID</th>
+                    <th scope="col">Material</th>
+                    <th scope="col">Talla</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col" class="app-list-num">Precio por día</th>
+                    <th scope="col" class="app-list-num">Reserva</th>
+                    <th scope="col" class="app-list-num">Amortización</th>
+                    <th scope="col" class="app-list-actions">Acciones</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-300">
-                @php
-                    $tipos = [
-                        'mtb26' => 'MTB 26',
-                        'mtb29' => 'MTB 29',
-                        'mtb29doble' => 'MTB 29 Doble',
-                        'electricapaseo' => 'Eléctrica Paseo',
-                        'electricadoble' => 'Eléctrica Doble',
-                        'electricarigida' => 'Eléctrica Rígida',
-                        'carretera' => 'Carretera',
-                        'paseo' => 'Paseo',
-                        'niños' => 'Niños',
-                        'casco' => 'Casco',
-                        'material' => 'Material',
-                        'bidones' => 'Bidones',
-                    ];
-                @endphp
-                @foreach ($materials as $material)
-                    <tr class="hover:bg-gray-100">
-                        <td class="py-2 px-4">{{ $material->id }}</td>
-                        <td class="py-2 px-4 capitalize">
-                            {{ $tipos[$material->tipo] ?? ucfirst($material->tipo) }}
+            <tbody>
+                @forelse ($materials as $material)
+                    <tr>
+                        <td data-label="ID" class="app-list-id">
+                            {{ $material->id }}
                         </td>
-                        <td class="py-2 px-4">{{ $material->nombre }}</td>
-                        <td class="py-2 px-4">{{ $material->talla ?? '-' }}</td>
-                        <td class="py-2 px-4 capitalize">{{ $material->estado }}</td>
-                        <td class="py-2 px-4">{{ number_format($material->precio_dia, 2) }} eu</td>
-                        <td class="py-2 px-4">{{ number_format($material->amortizacion, 2) }} eu</td>
-                        <td class="py-2 px-4">{{ number_format($material->reserva_precio, 2) }} eu</td>
-                        <td class="py-2 px-4 text-center">
-                            <a href="{{ route('material.edit', $material->id) }}" 
-                               class="px-3 py-1 bg-yellow-500 text-white rounded-md hover:bg-yellow-600">Editar</a>
-
-                            <form action="{{ route('material.destroy', $material->id) }}" method="POST" class="inline-block">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" 
-                                    class="px-3 py-1 bg-red-500 text-white rounded-md hover:bg-red-600" 
-                                    onclick="return confirm('¿Seguro que quieres eliminar este material?')">
-                                    Eliminar
-                                </button>
-                            </form>
+                        <td data-label="Material">
+                            <span class="app-list-main">{{ $material->nombre }}</span>
+                            <span class="app-list-sub">{{ $tipos[$material->tipo] ?? ucfirst($material->tipo) }}</span>
+                        </td>
+                        <td data-label="Talla">
+                            {{ $material->talla ?: '—' }}
+                        </td>
+                        <td data-label="Estado">
+                            <span class="app-status">{{ ucfirst($material->estado) }}</span>
+                        </td>
+                        <td data-label="Precio por día" class="app-list-num">
+                            {{ number_format((float) $material->precio_dia, 2, ',', '.') }} €
+                        </td>
+                        <td data-label="Reserva" class="app-list-num">
+                            {{ number_format((float) $material->reserva_precio, 2, ',', '.') }} €
+                        </td>
+                        <td data-label="Amortización" class="app-list-num">
+                            {{ number_format((float) $material->amortizacion, 2, ',', '.') }} €
+                        </td>
+                        <td data-label="Acciones" class="app-list-actions">
+                            <div class="app-acts">
+                                <a href="{{ route('material.edit', $material->id) }}" class="app-act">Editar</a>
+                                @if (Auth::user()->isAdmin())
+                                    <form action="{{ route('material.destroy', $material->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar este material?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="app-act app-act-danger">Eliminar</button>
+                                    </form>
+                                @endif
+                            </div>
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr><td colspan="8" class="app-list-empty">No hay material.</td></tr>
+                @endforelse
             </tbody>
         </table>
     </div>
