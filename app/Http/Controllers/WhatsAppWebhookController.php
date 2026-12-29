@@ -9,8 +9,6 @@ use App\Models\WhatsAppMessage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 
 class WhatsAppWebhookController extends Controller
 {
@@ -87,12 +85,10 @@ class WhatsAppWebhookController extends Controller
     public function receive(Request $request)
     {
         try {
-            $this->ensureMessagesTableExists();
-
             $payload = $request->all();
             $entries = $payload['entry'] ?? [];
 
-            Log::channel('stack')->info('WhatsApp webhook recibido', [
+            Log::info('WhatsApp webhook recibido', [
                 'object' => $payload['object'] ?? null,
                 'entry_count' => count($entries),
             ]);
@@ -110,15 +106,17 @@ class WhatsAppWebhookController extends Controller
                         $from = $message['from'] ?? null; // número del remitente
                         $type = $message['type'] ?? null;
 
+                        $waId = $message['id'] ?? null;
                         $bodyPreview = $this->extractInboundBody($message);
-                        Log::info("Mensaje de WhatsApp de {$from} ({$type}): " . ($bodyPreview ?? ''));
 
                         try {
-                            WhatsAppMessage::create([
-                                'user_id' => $this->findUserIdByPhone((string) $from),
-                                'bike_id' => $this->findBikeIdByPhone((string) $from),
-                                'appointment_id' => $this->findAppointmentIdByPhone((string) $from),
-                                'wa_id' => $message['id'] ?? null,
+                            // Meta repite el aviso si no le llega la respuesta a tiempo
+                            if ($waId && WhatsAppMessage::where('wa_id', $waId)->where('direction', 'inbound')->exists()) {
+                                continue;
+                            }
+
+                            WhatsAppMessage::create($this->clientePorTelefono((string) $from) + [
+                                'wa_id' => $waId,
                                 'from_phone' => WhatsAppInboxController::normalizePhone($message['from'] ?? ''),
                                 'to_phone' => WhatsAppInboxController::normalizePhone((string) data_get($value, 'metadata.display_phone_number')),
                                 'direction' => 'inbound',
@@ -132,7 +130,6 @@ class WhatsAppWebhookController extends Controller
                             ]);
                         } catch (\Throwable $exception) {
                             Log::warning('WhatsApp webhook no pudo guardar el mensaje entrante', [
-                                'from' => $from,
                                 'type' => $type,
                                 'error' => $exception->getMessage(),
                             ]);
@@ -157,10 +154,7 @@ class WhatsAppWebhookController extends Controller
                         }
 
                         try {
-                            WhatsAppMessage::create([
-                                'user_id' => $this->findUserIdByPhone((string) data_get($status, 'recipient_id', '')),
-                                'bike_id' => $this->findBikeIdByPhone((string) data_get($status, 'recipient_id', '')),
-                                'appointment_id' => $this->findAppointmentIdByPhone((string) data_get($status, 'recipient_id', '')),
+                            WhatsAppMessage::create($this->clientePorTelefono((string) data_get($status, 'recipient_id', '')) + [
                                 'wa_id' => $status['id'] ?? null,
                                 'from_phone' => WhatsAppInboxController::normalizePhone((string) data_get($value, 'metadata.display_phone_number')),
                                 'to_phone' => WhatsAppInboxController::normalizePhone((string) data_get($status, 'recipient_id', '')),
@@ -192,65 +186,22 @@ class WhatsAppWebhookController extends Controller
         return response()->json(['status' => 'ok'], 200);
     }
 
-    private function findUserIdByPhone(string $phone): ?int
+    /**
+     * Cliente de ese teléfono, con su última bici y su última orden. Se comparan las
+     * 9 últimas cifras: Meta manda el 34 delante y en las fichas casi nunca está.
+     */
+    private function clientePorTelefono(string $telefono): array
     {
-        $normalizedPhone = preg_replace('/\D+/', '', $phone) ?? '';
+        $cifras = substr(preg_replace('/\D+/', '', $telefono), -9);
+        $userId = strlen($cifras) === 9
+            ? User::whereRaw("REPLACE(REPLACE(REPLACE(REPLACE(telefono, ' ', ''), '-', ''), '(', ''), ')', '') LIKE ?", ["%{$cifras}"])->orderBy('id')->value('id')
+            : null;
+        $bikeId = $userId ? Bike::where('user_id', $userId)->max('id') : null;
 
-        if ($normalizedPhone === '') {
-            return null;
-        }
-
-        return User::query()
-            ->whereRaw("REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(telefono, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', '') = ?", [$normalizedPhone])
-            ->value('id');
-    }
-
-    private function findBikeIdByPhone(string $phone): ?int
-    {
-        $userId = $this->findUserIdByPhone($phone);
-
-        if (!$userId) {
-            return null;
-        }
-
-        return Bike::query()->where('user_id', $userId)->latest('id')->value('id');
-    }
-
-    private function findAppointmentIdByPhone(string $phone): ?int
-    {
-        $bikeId = $this->findBikeIdByPhone($phone);
-
-        if (!$bikeId) {
-            return null;
-        }
-
-        return Appointment::query()->where('bike_id', $bikeId)->latest('id')->value('id');
-    }
-
-    private function ensureMessagesTableExists(): void
-    {
-        if (Schema::hasTable('whatsapp_messages')) {
-            return;
-        }
-
-        Schema::create('whatsapp_messages', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('user_id')->nullable();
-            $table->foreignId('bike_id')->nullable();
-            $table->foreignId('appointment_id')->nullable();
-            $table->string('wa_id')->nullable()->index();
-            $table->string('from_phone')->nullable()->index();
-            $table->string('to_phone')->nullable()->index();
-            $table->string('direction', 20)->default('inbound');
-            $table->string('message_type', 30)->default('text');
-            $table->text('body')->nullable();
-            $table->string('status', 30)->nullable();
-            $table->boolean('is_read')->default(false)->index();
-            $table->timestamp('read_at')->nullable();
-            $table->json('payload')->nullable();
-            $table->timestamp('sent_at')->nullable();
-            $table->timestamp('received_at')->nullable();
-            $table->timestamps();
-        });
+        return [
+            'user_id' => $userId,
+            'bike_id' => $bikeId,
+            'appointment_id' => $bikeId ? Appointment::where('bike_id', $bikeId)->max('id') : null,
+        ];
     }
 }

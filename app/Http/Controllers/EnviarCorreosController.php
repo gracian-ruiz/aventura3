@@ -19,7 +19,6 @@ class EnviarCorreosController extends Controller
     public function enviarPresupuestoCorreo($id)
     {
         // Obtener el presupuesto
-        // App\Http\Controllers\EnviarCorreosController.php
 
         $presupuesto = DB::table('appointments')
             ->join('bikes', 'appointments.bike_id', '=', 'bikes.id')
@@ -28,7 +27,7 @@ class EnviarCorreosController extends Controller
             ->select(
                 'appointments.*',
                 'bikes.nombre as bicicleta_nombre',
-                'bikes.marca as marca',            // <-- AÑADE ESTO
+                'bikes.marca as marca',
                 'users.name as usuario_nombre',
                 'users.email as usuario_email'
             )
@@ -46,11 +45,25 @@ class EnviarCorreosController extends Controller
             ->select('appointment_component.*', 'components.nombre as componente_nombre')
             ->get();
 
-        // Enviar correo al email del usuario
-        Mail::to($presupuesto->usuario_email)
-            ->send(new PresupuestoMail($presupuesto, $items));
+        if (blank($presupuesto->usuario_email)) {
+            return redirect()->back()->with('error', 'Este cliente no tiene correo electrónico.');
+        }
 
-        return redirect()->back()->with('success', '📧 Presupuesto enviado correctamente.');
+        try {
+            Mail::to($presupuesto->usuario_email)
+                ->send(new PresupuestoMail($presupuesto, $items));
+        } catch (\Throwable $e) {
+            Log::error('[EnviarCorreosController] No se pudo enviar el presupuesto', [
+                'presupuesto_id' => $id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->back()->with('error', 'No se ha podido enviar el correo. Inténtalo de nuevo en unos minutos.');
+        }
+
+        Appointment::marcarEnviado($id);
+
+        return redirect()->back()->with('success', "📧 Presupuesto enviado a {$presupuesto->usuario_email}.");
     }
 
     public function enviarRecordatorios(): int
@@ -103,20 +116,22 @@ class EnviarCorreosController extends Controller
     {
         $appointment = Appointment::with('bike.user')->findOrFail($id);
 
-        $cliente   = $appointment->bike->user;
+        $cliente   = $appointment->bike?->user;
         $bicicleta = $appointment->bike;
+
+        if (blank($cliente?->email)) {
+            return;
+        }
 
         $mensaje = "✅ ¡Hola {$cliente->name}! Tu bicicleta {$bicicleta->nombre} ya está lista.\n";
         $mensaje .= "Puedes pasar a recogerla en nuestro horario habitual. ¡Gracias! 🚴\n\n";
         $mensaje .= "📞 Teléfono: {$cliente->telefono}\n";
         $mensaje .= "👤 Cliente: {$cliente->name}";
 
-        Mail::to($cliente->email)->send(new \App\Mail\CitaCompletadaMail($mensaje));
-
-    try {
-        Mail::to($cliente->email)->send(new \App\Mail\CitaCompletadaMail($mensaje));
-    } catch (\Exception $e) {
-        Log::error("Error al enviar correo de cita completada: ".$e->getMessage());
-    }
+        try {
+            Mail::to($cliente->email)->send(new CitaCompletadaMail($mensaje));
+        } catch (\Throwable $e) {
+            Log::error('Error al enviar correo de cita completada: ' . $e->getMessage());
+        }
     }
 }

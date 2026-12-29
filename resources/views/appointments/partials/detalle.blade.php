@@ -61,7 +61,7 @@
 <div class="mt-6 flex flex-wrap gap-3">
     <a href="{{ $returnUrl ?: route($zona . '.index', $indexContext ?? []) }}" class="app-btn app-btn-primary">Volver</a>
     <a href="{{ route('presupuestos.pdf', $orden->appointment_id) }}" class="app-btn app-btn-pdf">Descargar PDF</a>
-    @if ($zona === 'appointments')
+    @if ($zona === 'appointments' && $enTaller)
         <form action="{{ route('appointments.quitarOrdenTaller', $orden->appointment_id) }}" method="POST"
             onsubmit="return confirm('¿Seguro que quieres quitar esta orden del taller y devolverla a presupuesto?');">
             @csrf

@@ -86,9 +86,8 @@ Route::middleware('auth')->group(function () {
 // 🌐 Ruta para cambiar idioma (ES / EN)
 Route::get('lang/{lang}', function ($lang) {
     session(['locale' => $lang]);
-    app()->setLocale($lang);
     return back();
-});
+})->whereIn('lang', ['es', 'en']);
 
 // 👇 Mantén esto al final
 require __DIR__ . '/auth.php';
@@ -166,6 +165,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::get('/mecanico/{appointment}/confirm', [MecanicoController::class, 'confirmCompletion'])
         ->name('mecanico.confirmCompletion');
     
+    Route::patch('/citas/{appointment}/avisado', [AppointmentController::class, 'avisado'])->name('appointments.avisado');
     Route::put('/citas/{appointment}/complete', [AppointmentController::class, 'complete'])
         ->name('appointments.complete');
     Route::get('/citas/{appointment}', [AppointmentController::class, 'show'])->name('appointments.show');
@@ -212,9 +212,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
 
 
 
-    Route::get('/presupuesto/{clienteId}/{presupuestoId}/enviar', [WhatsAppController::class, 'enviarPresupuestoWhatsApp'])
+    Route::get('/presupuesto/{clienteId}/{presupuestoId}/enviar', [WhatsappController::class, 'enviarPresupuestoWhatsApp'])
         ->name('presupuesto.enviar');
-    Route::get('/presupuesto/{clienteId}/{presupuestoId}/reenviar', [WhatsAppController::class, 'reenviarPresupuestoWhatsApp'])
+    Route::match(['get', 'post'], '/presupuesto/{clienteId}/{presupuestoId}/reenviar', [WhatsappController::class, 'reenviarPresupuestoWhatsApp'])
         ->name('presupuesto.reenviar');
 
     Route::get('/whatsapp', [WhatsAppInboxController::class, 'index'])->name('whatsapp.index');
@@ -258,12 +258,12 @@ Route::middleware(['auth', 'admin'])->group(function () {
 
     Route::post('usuarios/{usuario_alquiler}/alquileres', [AlquilerController::class, 'store'])->name('alquiler.store');
 
-    Route::get('/alquileres', [\App\Http\Controllers\Alquiler\AlquilerController::class, 'index'])->name('alquileres.index');
+    Route::get('/alquileres', [AlquilerController::class, 'index'])->name('alquileres.index');
 
 
 
     // Ruta para obtener materiales disponibles
-    Route::get('/alquileres/materiales-disponibles', [AlquilerController::class, 'bicicletasDisponibles']);
+    Route::get('/alquileres/materiales-disponibles', [AlquilerController::class, 'bicicletasDisponibles'])->name('alquileres.disponible');
 
     Route::get('/alquileres/{alquiler}/edit', [AlquilerController::class, 'edit'])->name('alquileres.edit');
     Route::put('/alquileres/{alquiler}', [AlquilerController::class, 'update'])->name('alquileres.update');
@@ -272,19 +272,15 @@ Route::middleware(['auth', 'admin'])->group(function () {
         ->name('alquileres.materiales.destroy');
 
 
-    Route::post('/alquileres/{alquiler}/materiales', [AlquilerController::class, 'añadirMaterial'])
-        ->name('alquileres.materiales.store');
-
-    Route::get('/alquileres/finalizado', [\App\Http\Controllers\Alquiler\AlquilerController::class, 'finalizado'])->name('alquileres.finalizado');
+    Route::get('/alquileres/finalizado', [AlquilerController::class, 'finalizado'])->name('alquileres.finalizado');
 
 
 
 
-    // Ruta para obtener materiales disponibles
-    // web.php
+    // Añadir material a un alquiler
     Route::post('/alquileres/{alquiler}/materiales', [AlquilerController::class, 'addMateriales'])->name('alquileres.addMateriales');
 
-    Route::get('/alquileres/{id}', [AlquilerController::class, 'show'])->name('alquileres.show');
+    Route::get('/alquileres/{alquiler}', [AlquilerController::class, 'show'])->name('alquileres.show');
     Route::patch('alquileres/material/{pivotId}/devolver', [AlquilerController::class, 'devolverMaterial'])
         ->name('alquileres.material.devolver');
 
@@ -336,12 +332,13 @@ Route::get('/aventura-alquiler/', [AventuraBikeController::class, 'bicismontaña
     Route::get('/aventura-bike-alquiler/', [AventuraBikeController::class, 'bicismontañados'])
     ->name('aventura-bike-alquiler');
 
-Route::post('/aventura-alquiler', [AventuraBikeController::class, 'store'])->middleware('throttle:5,1')->name('addbicismontaña');
+// El último dato de throttle separa los contadores: sin él, consultar qué queda libre gasta los envíos
+Route::post('/aventura-alquiler', [AventuraBikeController::class, 'store'])->middleware('throttle:10,1,reserva')->name('addbicismontaña');
 
 Route::post('/verificar-disponibilidad', [
     AventuraBikeController::class,
     'comprobarDisponibilidad'
-])->name('bicicletas.disponibilidad');
+])->middleware('throttle:60,1,disponibilidad')->name('bicicletas.disponibilidad');
 
 Route::post('/alquiler/response', [AventuraBikeController::class, 'response'])->name('alquiler.response');
 

@@ -47,6 +47,11 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+        if ($user->esPersonal() || $user->trabajosAbiertos()->exists()) {
+            return back()->with('error', $user->esPersonal()
+                ? 'Las cuentas del personal las elimina otro administrador, desde Usuarios.'
+                : 'Tienes un presupuesto o una reparación en marcha. Cuando termine podrás eliminar la cuenta.');
+        }
 
         Auth::logout();
 

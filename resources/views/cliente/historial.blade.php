@@ -1,52 +1,37 @@
 @extends('layouts.app-cliente')
 
 @section('content')
-<div class="w-full mt-4">
-    <h1 class="text-center mb-5">🔧 Historial de {{ $bike->marca }} - {{ $bike->nombre }}</h1>
+    <h1 class="app-title">Historial de reparaciones</h1>
+    <p class="mb-4 text-slate-600">{{ trim($bike->marca . ' ' . $bike->nombre) }}</p>
 
-    @if($historial->isEmpty())
-        <div class="alert alert-info text-center">
-            Esta bicicleta no tiene reparaciones registradas.
-        </div>
-    @else
-        <div class="table-responsive">
-            <table class="table table-striped table-bordered text-center align-middle shadow-sm">
-                <thead class="table-dark">
+    <div class="app-list-wrap">
+        <table class="app-list">
+            <thead>
+                <tr>
+                    <th scope="col">Nº</th>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Trabajos</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col" class="app-list-actions">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse ($historial as $cita)
                     <tr>
-                        <th>ID</th>
-                        <th>Fecha Asignada</th>
-                        <th>Prioridad</th>
-                        <th>Estado</th>
-                        <th>Descripción</th>
-                        <th>Ver Detalle</th>
+                        <td data-label="Nº" class="app-list-id">{{ $cita->id }}</td>
+                        <td data-label="Fecha" class="whitespace-nowrap">{{ ($fecha = $cita->fecha_asignada ?: $cita->calendario ?: $cita->created_at) ? \Carbon\Carbon::parse($fecha)->format('d/m/Y') : '—' }}</td>
+                        <td data-label="Trabajos"><span class="app-list-text">{{ $cita->componentes->pluck('nombre')->join(', ') ?: ($cita->descripcion_cliente ?: 'Sin trabajos anotados') }}</span></td>
+                        <td data-label="Estado"><span class="app-status">{{ $cita->estadoParaCliente() }}</span></td>
+                        <td data-label="Acciones" class="app-list-actions">
+                            <div class="app-acts"><a href="{{ route('cliente.reparacion_completa', $cita->id) }}" class="app-act">Ver</a></div>
+                        </td>
                     </tr>
-                </thead>
-                <tbody>
-                    @foreach($historial as $cita)
-                        <tr>
-                            <td>#{{ $cita->id }}</td>
-                            <td>{{ $cita->fecha_asignada ?? '—' }}</td>
-                            <td>{{ ucfirst($cita->prioridad) }}</td>
-                            <td>
-                                <span class="app-badge {{ $cita->estado === 'completada' ? 'app-badge-status-completada' : ($cita->estado === 'en proceso' ? 'app-badge-status-proceso' : 'app-badge-status-pendiente') }}">
-                                    {{ ucfirst($cita->estado) }}
-                                </span>
-                            </td>
-                            <td>{{ $cita->descripcion_problema ?? '—' }}</td>
-                            <td>
-                                <a href="{{ route('cliente.reparacion_completa', $cita->id) }}" class="btn btn-outline-primary btn-sm">
-                                    Ver Reparación
-                                </a>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
-
-    <div class="text-center mt-4">
-        <a href="{{ route('cliente.perfil') }}" class="btn btn-secondary">← Volver a Mis Bicicletas</a>
+                @empty
+                    <tr><td colspan="5" class="app-list-empty">Esta bicicleta todavía no tiene reparaciones.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
     </div>
-</div>
+
+    <a href="{{ route('cliente.perfil') }}" class="app-act mt-4">Volver a mis bicicletas</a>
 @endsection

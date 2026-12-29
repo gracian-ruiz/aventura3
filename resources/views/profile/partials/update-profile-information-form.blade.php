@@ -47,6 +47,13 @@
             @endif
         </div>
 
+        <div>
+            <x-input-label for="telefono" value="Teléfono" />
+            <x-text-input id="telefono" name="telefono" type="tel" class="mt-1 block w-full" :value="old('telefono', $user->telefono)" maxlength="20" autocomplete="tel" />
+            <p class="mt-1 text-sm text-gray-600">Aquí llegan los avisos de WhatsApp.</p>
+            <x-input-error class="mt-2" :messages="$errors->get('telefono')" />
+        </div>
+
         <div class="flex items-center gap-4">
             <x-primary-button>{{ __('Save') }}</x-primary-button>
 

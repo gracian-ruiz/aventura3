@@ -34,7 +34,7 @@ class RevisionControllerTest extends TestCase
         $component = Component::factory()->create();
 
         $response = $this->actingAs($user)->post(route('bikes.revisions.store', $bike), [
-            'componente_id'    => $component->id,
+            'componentes'      => [$component->id],
             'fecha_revision'   => now()->format('Y-m-d'),
             'descripcion'      => 'Revisión de frenos',
             'tipo_fecha'       => 'opcional',
@@ -52,7 +52,7 @@ class RevisionControllerTest extends TestCase
         $component = Component::factory()->create(['fecha_revision' => 3]);
 
         $response = $this->actingAs($user)->post(route('bikes.revisions.store', $bike), [
-            'componente_id'  => $component->id,
+            'componentes'    => [$component->id],
             'fecha_revision' => now()->format('Y-m-d'),
             'descripcion'    => 'Revisión fija',
             'tipo_fecha'     => 'fija',
@@ -71,7 +71,7 @@ class RevisionControllerTest extends TestCase
             'descripcion' => '',
         ]);
 
-        $response->assertSessionHasErrors('componente_id');
+        $response->assertSessionHasErrors('componentes');
     }
 
     public function test_update_modifica_revision(): void

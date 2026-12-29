@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Appointment;
 use App\Models\User;
 use App\Models\Bike;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 
 class BikeController extends Controller
@@ -17,10 +17,7 @@ class BikeController extends Controller
     {
         $search = $request->input('search');
 
-        $bikes = Bike::when($search, function ($query) use ($search) {
-            return $query->where('nombre', 'LIKE', "%{$search}%")
-                         ->orWhere('marca', 'LIKE', "%{$search}%");
-        })->paginate(10);
+        $bikes = Bike::with('user')->buscar($search)->latest('id')->paginate(10);
 
         return view('bikes.index', compact('bikes', 'search'));
     }
@@ -30,7 +27,7 @@ class BikeController extends Controller
      */
     public function create()
     {
-        $users = User::all();
+        $users = User::orderBy('name')->get(['id', 'name', 'telefono']);
         return view('bikes.create', compact('users'));
     }
 
@@ -39,24 +36,10 @@ class BikeController extends Controller
      */
     public function store(Request $request)
     {
-        $request->validate([
-            'user_id' => 'required|exists:users,id',
-            'nombre' => 'required|string|max:255',
-            'marca' => 'required|string|max:255',
-            'anio_modelo' => 'required|integer|min:1900|max:' . date('Y'),
-            'kilometros' => 'nullable|integer|min:0',
-            'color' => 'nullable|string|max:100', // Validación para color
-        ]);
-    
+        $datos = $request->validate(['user_id' => 'required|exists:users,id'] + Bike::reglas());
+
         try {
-            Bike::create([
-                'user_id' => $request->user_id,
-                'nombre' => $request->nombre,
-                'marca' => $request->marca,
-                'anio_modelo' => $request->anio_modelo,
-                'kilometros' => $request->kilometros ?? 0,
-                'color' => $request->color,
-            ]);
+            Bike::create(['kilometros' => $request->kilometros ?? 0] + $datos);
 
             return redirect()->route('bikes.index')->with('success', '🚴‍♂️ Bicicleta añadida correctamente.');
         } catch (\Exception $e) {
@@ -71,7 +54,7 @@ class BikeController extends Controller
      */
     public function edit(Bike $bike)
     {
-        $users = User::all();
+        $users = User::orderBy('name')->get(['id', 'name', 'telefono']);
         return view('bikes.edit', compact('bike', 'users'));
     }
 
@@ -80,24 +63,10 @@ class BikeController extends Controller
      */
     public function update(Request $request, Bike $bike)
     {
-        $request->validate([
-            'user_id' => 'required|exists:users,id',
-            'nombre' => 'required|string|max:255',
-            'marca' => 'required|string|max:255',
-            'anio_modelo' => 'required|integer|min:1900|max:' . date('Y'),
-            'kilometros' => 'nullable|integer|min:0',
-            'color' => 'nullable|string|max:100',
-        ]);
-    
+        $datos = $request->validate(['user_id' => 'required|exists:users,id'] + Bike::reglas());
+
         try {
-            $bike->update([
-                'user_id' => $request->user_id,
-                'nombre' => $request->nombre,
-                'marca' => $request->marca,
-                'anio_modelo' => $request->anio_modelo,
-                'kilometros' => $request->kilometros ?? $bike->kilometros,
-                'color' => $request->color,
-            ]);
+            $bike->update(['kilometros' => $request->kilometros ?? $bike->kilometros] + $datos);
         } catch (\Exception $e) {
             Log::error('Error al actualizar bicicleta', ['bike_id' => $bike->id, 'error' => $e->getMessage()]);
             return back()->withErrors(['error' => 'Error al actualizar la bicicleta.'])->withInput();
@@ -120,6 +89,12 @@ class BikeController extends Controller
     public function destroy(Request $request, Bike $bike)
     {
         $userId = $bike->user_id;
+
+        // Sin la bici, sus órdenes abiertas dejarían de poder verse
+        if ($abiertos = $bike->appointments()->whereIn('estado', Appointment::ABIERTAS)->count()) {
+            return back()->with('error', "No se puede eliminar la {$bike->marca} {$bike->nombre}: tiene "
+                . ($abiertos === 1 ? '1 presupuesto u orden sin terminar.' : "$abiertos presupuestos u órdenes sin terminar."));
+        }
 
         try {
             $bike->delete();

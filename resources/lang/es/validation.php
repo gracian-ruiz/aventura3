@@ -23,6 +23,8 @@ return [
     'in' => 'El valor elegido en :attribute no es válido.',
     'integer' => 'El campo :attribute debe ser un número entero.',
     'lowercase' => 'El campo :attribute debe ir en minúsculas.',
+    'lt' => ['numeric' => 'El campo :attribute debe ser menor que :value.'],
+    'lte' => ['numeric' => 'El campo :attribute no puede ser mayor que :value.'],
     'max' => [
         'array' => 'El campo :attribute no puede tener más de :max elementos.',
         'file' => 'El archivo de :attribute no puede pesar más de :max KB.',

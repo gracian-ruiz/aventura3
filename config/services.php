@@ -42,7 +42,7 @@ return [
         'conversation_templates' => [
             [
                 'key' => 'seguir_reparacion',
-                'label' => 'Seguir reparacion',
+                'label' => 'Seguir reparación',
                 'template_name' => env('WHATSAPP_TEMPLATE_SEGUIR_REPARACION', 'seguir_reparacion'),
                 'language' => env('WHATSAPP_TEMPLATE_SEGUIR_REPARACION_LANG', 'es'),
                 'uses_customer_name' => true,
@@ -61,6 +61,7 @@ return [
                 'template_name' => env('WHATSAPP_TEMPLATE_REPETIR_ENVIO_PRESUPUESTO', 'repetir_envio_presupuesto'),
                 'language' => env('WHATSAPP_TEMPLATE_REPETIR_ENVIO_PRESUPUESTO_LANG', 'en'),
                 'uses_customer_name' => true,
+                'needs_budget' => true, // lleva la bici y el enlace: se envía siempre desde un presupuesto
             ],
             [
                 'key' => 'comversacion_problema_taller',

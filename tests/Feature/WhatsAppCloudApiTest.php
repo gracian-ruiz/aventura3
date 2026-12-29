@@ -130,6 +130,9 @@ class WhatsAppCloudApiTest extends TestCase
     /** @test */
     public function el_webhook_guarda_mensajes_entrantes_en_el_inbox()
     {
+        // En la ficha está sin el 34, como casi todos
+        $cliente = User::factory()->create(['role' => 'user', 'telefono' => '637 31 97 65']);
+
         $payload = [
             'object' => 'whatsapp_business_account',
             'entry' => [[
@@ -162,7 +165,12 @@ class WhatsAppCloudApiTest extends TestCase
             'to_phone' => '34600111222',
             'direction' => 'inbound',
             'body' => 'Hola',
+            'user_id' => $cliente->id,
         ]);
+
+        // Si Meta repite el aviso, el mensaje no sale dos veces
+        $this->enviarWebhookFirmado($payload)->assertOk();
+        $this->assertDatabaseCount('whatsapp_messages', 1);
     }
 
     /** @test */

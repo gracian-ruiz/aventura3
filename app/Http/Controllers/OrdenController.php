@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\LeeTrabajos;
 use App\Models\Appointment;
 use App\Models\Component;
+use App\Models\User;
 use App\Models\WhatsAppMessage;
 use App\Services\WhatsAppCloudApiService;
 use Carbon\Carbon;
@@ -20,6 +22,11 @@ use Throwable;
  */
 abstract class OrdenController extends Controller
 {
+    use LeeTrabajos;
+
+    /** Estados de una orden que sigue en el taller */
+    protected const EN_TALLER = ['pendiente', 'en proceso', 'reparacion'];
+
     public function __construct(protected readonly WhatsAppCloudApiService $whatsAppCloudApiService)
     {
     }
@@ -34,6 +41,14 @@ abstract class OrdenController extends Controller
     protected function datosAlCompletar(): array
     {
         return [];
+    }
+
+    /** Desde una pantalla que se quedó abierta no se cambia una orden que otro ha terminado: nadie vería el cambio */
+    private function yaTerminada(Request $request, Appointment $orden)
+    {
+        return $orden->estado === 'completada'
+            ? $this->volverAlListado($request)->with('error', 'Esta orden ya está terminada: los cambios no se han guardado.')
+            : null;
     }
 
     /** Lo que hace cada zona después de completar, aparte del aviso por WhatsApp */
@@ -124,7 +139,7 @@ abstract class OrdenController extends Controller
                 'error' => $e->getMessage(),
             ]);
             return $this->volverAlListado($request)
-                ->with('error', 'Error al cargar los datos de la cita.');
+                ->with('error', 'Error al cargar los datos de la orden.');
         }
     }
 
@@ -138,15 +153,39 @@ abstract class OrdenController extends Controller
             'tipo_fecha.*' => 'required|in:fija,opcional',
         ]);
 
+        if (!in_array($appointment->estado, self::EN_TALLER, true)) {
+            return $this->volverAlListado($request)->with('error', $appointment->estado === 'completada'
+                ? 'Esta orden ya estaba terminada: no se ha vuelto a avisar al cliente.'
+                : 'Esta orden ya no está en el taller.');
+        }
+
+        if ($appointment->lineas()->contains(fn ($trabajo) => !$trabajo->checked)) {
+            return redirect()->route($this->zona() . '.reparacion.show', array_merge([
+                'appointment' => $appointment->id,
+                'return_url' => $this->getReturnUrl($request),
+            ], $this->buildIndexContextFromRequest($request)))
+                ->with('error', 'Todavía no se puede terminar: faltan trabajos por marcar como hechos.');
+        }
+
         DB::beginTransaction();
         try {
+            // Se cierra primero: si llegan dos confirmaciones a la vez, solo una sigue adelante
+            $cerrada = Appointment::whereKey($appointment->id)
+                ->whereIn('estado', self::EN_TALLER)
+                ->update(['estado' => 'completada']);
+
+            if (!$cerrada) {
+                DB::rollBack();
+
+                return $this->volverAlListado($request)->with('error', 'Esta orden ya estaba terminada: no se ha vuelto a avisar al cliente.');
+            }
+
             foreach ($request->revisiones as $componente_id) {
                 $descripcion = $request->descripcion_revisiones[$componente_id] ?? 'Sin descripción';
                 $componente  = Component::find($componente_id);
 
                 if ($request->tipo_fecha[$componente_id] === 'fija') {
-                    $dias_a_sumar = $componente ? $componente->fecha_revision : 30;
-                    $fecha_proxima = now()->addDays($dias_a_sumar);
+                    $fecha_proxima = now()->addDays((int) $componente->fecha_revision);
                 } else {
                     $fecha_proxima = $request->proxima_revision[$componente_id]
                         ? Carbon::parse($request->proxima_revision[$componente_id])
@@ -174,7 +213,7 @@ abstract class OrdenController extends Controller
                 $this->enviarAvisoWhatsAppCompletado($appointment);
 
                 return $this->volverAlListado($request)
-                    ->with('success', '✅ Cita completada y aviso por WhatsApp enviado (plantilla aviso_tienda).');
+                    ->with('success', '✅ Orden terminada. Aviso enviado al cliente por WhatsApp.');
             } catch (Throwable $whatsAppException) {
                 Log::warning($this->etiquetaLog() . ' Cita completada pero fallo aviso WhatsApp', [
                     'appointment_id' => $appointment->id,
@@ -182,7 +221,7 @@ abstract class OrdenController extends Controller
                 ]);
 
                 return $this->volverAlListado($request)
-                    ->with('error', '✅ Cita completada, pero no se pudo enviar WhatsApp con la plantilla aviso_tienda.');
+                    ->with('warning', 'Orden terminada, pero no se ha podido enviar el WhatsApp. Avisa tú al cliente.');
             }
         } catch (\Exception $e) {
             DB::rollBack();
@@ -190,7 +229,7 @@ abstract class OrdenController extends Controller
                 'appointment_id' => $appointment->id,
                 'error' => $e->getMessage(),
             ]);
-            return redirect()->back()->with('error', 'Error al completar la cita. Inténtalo de nuevo.');
+            return redirect()->back()->with('error', 'Error al terminar la orden. Inténtalo de nuevo.');
         }
     }
 
@@ -277,106 +316,38 @@ abstract class OrdenController extends Controller
 
     public function updatedos(Request $request, $id)
     {
-        $hasPrecioMaterial = Schema::hasColumn('appointment_component', 'precio_material');
+        $orden = Appointment::findOrFail($id);
+        $campos = ['mano' => 'precio', 'material' => 'precio_material', 'descuento' => 'descuento'];
 
-        $request->validate([
-            'bike_id' => 'required|exists:bikes,id',
-            'componentes' => 'required|array',
-            'horas_trabajo' => 'required|array',
-            'precio' => 'required|array',
-            'precio_material' => 'nullable|array',
-            'textos' => 'nullable|array',
-            'idprograma' => 'nullable',
-            'prioridad' => 'required|in:normal,urgente,premium',
-            'descuento' => 'nullable|array', // Validación de descuentos
-            'descuento.*' => 'nullable|numeric|min:0|max:100',
-            'asignacion_taller' => 'nullable|array',
-            'asignacion_taller.*' => 'exists:users,id',
-        ]);
+        // Una orden, al contrario que un presupuesto, no se puede quedar sin trabajos
+        $request->validate(
+            ['bike_id' => 'required|exists:bikes,id', 'componentes' => 'required|array'] + $this->reglasTrabajos($campos),
+            [],
+            $this->nombresTrabajos($campos)
+        );
 
-        DB::beginTransaction();
+        if ($vuelta = $this->yaTerminada($request, $orden)) {
+            return $vuelta;
+        }
+
         try {
-            DB::table('appointments')
-                ->where('id', $id)
-                ->update([
+            DB::transaction(function () use ($request, $orden, $campos) {
+                $orden->fill([
                     'bike_id' => $request->bike_id,
-                    'prioridad' => $request->prioridad,
-                    'updated_at' => now(),
-                ]);
-
-            $componentesActuales = DB::table('appointment_component')
-                ->where('appointment_id', $id)
-                ->pluck('id', 'componente_id')
-                ->toArray();
-
-            $totalPresupuesto = 0;
-            $totalDescuento = 0;
-            $totalHoras = 0;
-
-            foreach ($request->componentes as $index => $componente_id) {
-                $horas_trabajo = (int) $request->horas_trabajo[$index];
-                $precio_mano_obra = (float) $request->precio[$index];
-                $precio_material = (float) ($request->precio_material[$index] ?? 0);
-                $descuentoPorcentaje = isset($request->descuento[$index]) ? (float) $request->descuento[$index] : 0;
-                $descuentoPorcentaje = max(0, min(100, $descuentoPorcentaje));
-                $precio_bruto = $precio_mano_obra + $precio_material;
-                $descuentoAplicado = round($precio_bruto * ($descuentoPorcentaje / 100), 2);
-
-                $totalPresupuesto += max($precio_bruto - $descuentoAplicado, 0);
-                $totalDescuento += $descuentoAplicado;
-                $totalHoras += $horas_trabajo;
-
-                $datosItem = [
-                    'appointment_id' => $id,
-                    'horas_trabajo' => $horas_trabajo,
-                    'total_precio' => $precio_mano_obra,
-                    'descuento' => $descuentoPorcentaje,
-                    'texto' => isset($request->textos[$index]) ? $request->textos[$index] : '', // Texto del trabajo
-                    'updated_at' => now(),
-                ];
-
-                if ($hasPrecioMaterial) {
-                    $datosItem['precio_material'] = $precio_material;
-                }
-
-                if (isset($componentesActuales[$componente_id])) {
-                    DB::table('appointment_component')
-                        ->where('id', $componentesActuales[$componente_id])
-                        ->update($datosItem);
-                    unset($componentesActuales[$componente_id]);
-                } else {
-                    $datosItem['componente_id'] = $componente_id;
-                    $datosItem['created_at'] = now();
-                    DB::table('appointment_component')->insert($datosItem);
-                }
-            }
-
-            if (!empty($componentesActuales)) {
-                DB::table('appointment_component')
-                    ->whereIn('id', $componentesActuales)
-                    ->delete();
-            }
-
-            DB::table('appointments')
-                ->where('id', $id)
-                ->update([
-                    'horas_total' => $totalHoras,
-                    'precio_total' => $totalPresupuesto,
-                    'descuento' => $totalDescuento,
+                    'prioridad' => $request->prioridad ?: 'normal',
                     'asignacion_taller' => $request->asignacion_taller ?? [],
                     'idprograma' => $request->idprograma,
-                    'calendario' => $request->calendario
+                    'calendario' => $request->calendario,
                 ]);
-
-            DB::commit();
-
-            return $this->volverAlListado($request)
-                ->with('success', 'Orden actualizada correctamente.');
+                $orden->guardarTrabajos($this->leerTrabajos($request, $campos));
+            });
         } catch (\Exception $e) {
-            DB::rollBack();
             Log::error($this->etiquetaLog() . ' Error en updatedos', ['appointment_id' => $id, 'error' => $e->getMessage()]);
             return redirect()->back()->withInput()->with('error', 'Error al actualizar la orden. Inténtalo de nuevo.');
         }
+
+        return $this->volverAlListado($request)
+            ->with('success', 'Orden actualizada correctamente.');
     }
 
     public function edit(Request $request, $id)
@@ -419,13 +390,7 @@ abstract class OrdenController extends Controller
         $presupuesto_items = $presupuestoItemsQuery->get();
 
 
-        $usuariosTaller = DB::table('users')
-            ->whereIn('role', ['admin', 'taller'])
-            ->select('id', 'name')
-            ->get();
-
-
-
+        $usuariosTaller = User::personal()->orderBy('name')->get(['id', 'name']);
 
         // Bicicletas del cliente y componentes disponibles
         $bikes = DB::table('bikes')->where('user_id', $presupuesto->cliente_id ?? $presupuesto->user_id)->get();
@@ -441,35 +406,29 @@ abstract class OrdenController extends Controller
     {
         $nuevoEstado = $request->input('estado');
 
-        if (!in_array($nuevoEstado, ['pendiente', 'en proceso', 'reparacion', 'completada'])) {
+        // Para terminarla está complete(), que comprueba los trabajos y avisa al cliente
+        if (!in_array($nuevoEstado, ['pendiente', 'en proceso'], true)) {
             return redirect()->back()->with('error', 'Estado no válido.');
+        }
+
+        // Un listado abierto hace rato no reabre una orden terminada ni empieza un presupuesto sin aprobar
+        if (!in_array($appointment->estado, self::EN_TALLER, true)) {
+            return $this->volverAlListado($request)
+                ->with('error', 'Esta orden ha cambiado mientras tanto y ya no está en el taller.');
         }
 
         try {
             $appointment->update(['estado' => $nuevoEstado]);
 
-            if ($nuevoEstado === 'reparacion') {
-                return redirect()->route($this->zona() . '.reparacion.show', array_merge([
-                    'appointment' => $appointment->id,
-                    'return_url' => $this->getReturnUrl($request),
-                ], $this->buildIndexContextFromRequest($request)))
-                    ->with('success', 'Cita en fase de reparación.');
-            }
-
-            if ($nuevoEstado === 'completada') {
-                return redirect()->route('bikes.revisions.create', ['bike' => $appointment->bike_id])
-                    ->with('success', 'Cita completada y revisiones generadas.');
-            }
-
             return $this->volverAlListado($request)
-                ->with('success', 'Estado de la cita actualizado.');
+                ->with('success', 'Estado de la orden actualizado.');
         } catch (\Exception $e) {
             Log::error($this->etiquetaLog() . ' Error al actualizar estado', [
                 'appointment_id' => $appointment->id,
                 'estado' => $nuevoEstado,
                 'error' => $e->getMessage(),
             ]);
-            return redirect()->back()->with('error', 'Error al actualizar el estado de la cita.');
+            return redirect()->back()->with('error', 'Error al actualizar el estado de la orden.');
         }
     }
 
@@ -477,92 +436,79 @@ abstract class OrdenController extends Controller
     {
         try {
             $esHistorico = $appointment->estado === 'completada';
-            $appointment->delete();
+
+            DB::transaction(function () use ($appointment) {
+                DB::table('appointment_component')->where('appointment_id', $appointment->id)->delete();
+                $appointment->delete();
+            });
 
             return $esHistorico
-                ? redirect()->route('appointments.historico')->with('success', '✅ Cita eliminada del historial.')
-                : $this->volverAlListado($request)->with('success', '✅ Cita eliminada correctamente.');
+                ? redirect()->route('appointments.historico')->with('success', '✅ Orden eliminada del histórico.')
+                : $this->volverAlListado($request)->with('success', '✅ Orden eliminada.');
         } catch (\Exception $e) {
             Log::error($this->etiquetaLog() . ' Error al eliminar cita', [
                 'appointment_id' => $appointment->id,
                 'error' => $e->getMessage(),
             ]);
-            return redirect()->back()->with('error', 'Error al eliminar la cita.');
+            return redirect()->back()->with('error', 'Error al eliminar la orden.');
         }
     }
 
-    protected function recalcularFechasAsignadas()
+    /** Terminadas hace poco cuyo aviso de «bici lista» no ha llegado: hay que llamar al cliente */
+    protected function sinAvisar()
     {
-        Log::info('🔄 Iniciando recalcularFechasAsignadas()');
-        $startTotal = microtime(true);
+        $recientes = Appointment::where('estado', 'completada')
+            ->where('reparacion_enviado', false)
+            ->where('updated_at', '>=', now()->subDays(15))
+            ->pluck('id');
+
+        return Appointment::with('bike.user')->whereIn('id', WhatsAppMessage::noEntregados($recientes))->get();
+    }
+
+    /**
+     * Reparte las órdenes abiertas por días según los minutos que caben en cada uno.
+     * Se llama al abrir los listados, así que solo escribe las fechas que cambian.
+     */
+    protected function recalcularFechasAsignadas(): void
+    {
+        $minutosPorDia = [1 => 300, 2 => 300, 3 => 300, 4 => 300, 5 => 300, 6 => 200, 7 => 0]; // lunes a domingo
 
         try {
-            $horas_laborales = [
-                'monday'    => 300,
-                'tuesday'   => 300,
-                'wednesday' => 300,
-                'thursday'  => 300,
-                'friday'    => 300,
-                'saturday'  => 200,
-            ];
-
-            $fecha_inicio = now()->startOfDay();
-            $minutos_dia  = 300;
-            $acumulado    = 0;
-            $agenda       = [];
-
-            DB::table('appointments')
+            $ordenes = DB::table('appointments')
+                ->select('id', 'horas_total', 'fecha_fija', 'fecha_asignada', 'calendario')
                 ->whereIn('estado', ['pendiente', 'en proceso'])
-                ->where('fecha_fija', false)
-                ->update(['fecha_asignada' => null]);
-
-            $appointments = DB::table('appointments')
-                ->select('id', 'horas_total', 'fecha_fija', 'prioridad', 'created_at')
-                ->whereIn('estado', ['pendiente', 'en proceso'])
-                ->orderByRaw("
-                    CASE
-                        WHEN fecha_fija = 1 THEN 0
-                        WHEN prioridad = 'premium' THEN 1
-                        WHEN prioridad = 'urgente' THEN 2
-                        ELSE 3
-                    END
-                ")
-                ->orderBy('created_at', 'asc')
+                ->orderByRaw("CASE WHEN prioridad = 'premium' THEN 0 WHEN prioridad = 'urgente' THEN 1 ELSE 2 END")
+                ->orderBy('created_at')
+                ->orderBy('id')
                 ->get();
 
-            $updates = [];
+            $dia = now()->startOfDay();
+            $ocupados = 0;
+            $cambios = [];
 
-            foreach ($appointments as $a) {
-                if ($a->fecha_fija) continue;
+            foreach ($ordenes as $orden) {
+                if ($orden->fecha_fija) {
+                    // El día lo eligió el cliente al pedir la cita
+                    $fecha = $orden->fecha_asignada ?? $orden->calendario;
+                } else {
+                    // Lo que no cabe en un día pasa al siguiente; los domingos no se trabaja
+                    while ($ocupados >= $minutosPorDia[$dia->dayOfWeekIso]) {
+                        $ocupados -= $minutosPorDia[$dia->dayOfWeekIso];
+                        $dia->addDay();
+                    }
 
-                $tiempo     = $a->horas_total ?: 30;
-                $dia_offset = floor($acumulado / $minutos_dia);
-                $fecha      = $fecha_inicio->copy()->addDays($dia_offset);
-
-                while (true) {
-                    $dia_semana = strtolower($fecha->format('l'));
-                    if (isset($horas_laborales[$dia_semana])) break;
-                    $fecha->addDay();
+                    $fecha = $dia->toDateString();
+                    $ocupados += $orden->horas_total ?: 30;
                 }
 
-                $updates[] = ['id' => $a->id, 'fecha_asignada' => $fecha->toDateString()];
-                $agenda[$fecha->toDateString()] = ($agenda[$fecha->toDateString()] ?? 0) + $tiempo;
-                $acumulado += $tiempo;
-            }
-
-            if ($updates) {
-                $sql = "UPDATE appointments SET fecha_asignada = CASE id ";
-                $ids = [];
-                foreach ($updates as $u) {
-                    $sql .= "WHEN {$u['id']} THEN '{$u['fecha_asignada']}' ";
-                    $ids[] = $u['id'];
+                if ($fecha && substr($fecha, 0, 10) !== substr((string) $orden->fecha_asignada, 0, 10)) {
+                    $cambios[substr($fecha, 0, 10)][] = $orden->id;
                 }
-                $sql .= "END WHERE id IN (" . implode(',', $ids) . ")";
-                DB::statement($sql);
             }
 
-            $timeTotal = round(microtime(true) - $startTotal, 2);
-            Log::info("✅ recalcularFechasAsignadas() completado en {$timeTotal}s con " . count($updates) . " citas");
+            foreach ($cambios as $fecha => $ids) {
+                DB::table('appointments')->whereIn('id', $ids)->update(['fecha_asignada' => $fecha]);
+            }
         } catch (\Exception $e) {
             Log::error($this->etiquetaLog() . ' Error en recalcularFechasAsignadas', ['error' => $e->getMessage()]);
         }
@@ -584,6 +530,7 @@ abstract class OrdenController extends Controller
                 'clientes.name as cliente_nombre',
                 'mecanicos.name as mecanico_nombre',
                 'appointments.fecha_asignada as appointment_fecha', // Corregido según tu modelo
+                'appointments.estado',
                 'bikes.nombre as bike_nombre',
                 'bikes.marca as bike_marca',
                 'components.nombre as component_nombre',
@@ -609,8 +556,9 @@ abstract class OrdenController extends Controller
 
         $indexContext = $this->buildIndexContextFromRequest($request);
         $returnUrl = $this->getReturnUrl($request);
+        $enTaller = in_array($appointment->first()->estado, self::EN_TALLER, true);
 
-        return view($this->zona() . '.show', compact('appointment', 'indexContext', 'returnUrl'));
+        return view($this->zona() . '.show', compact('appointment', 'indexContext', 'returnUrl', 'enTaller'));
     }
 
     public function showReparacion(Request $request, Appointment $appointment)
@@ -652,80 +600,13 @@ abstract class OrdenController extends Controller
         $phoneSource = (string) (($data->first()->user_telefono ?? '') ?: optional(optional($appointment->bike)->user)->telefono);
         $normalizedPhone = WhatsAppInboxController::normalizePhone($phoneSource);
 
-        $embeddedMessages = collect();
-        if ($normalizedPhone !== '' && Schema::hasTable('whatsapp_messages')) {
-            $last9 = substr($normalizedPhone, -9);
-
-            $embeddedMessages = WhatsAppMessage::query()
-                ->where(function ($query) use ($normalizedPhone, $last9) {
-                    $query->where('from_phone', $normalizedPhone)
-                        ->orWhere('to_phone', $normalizedPhone)
-                        ->orWhereRaw('RIGHT(COALESCE(from_phone, ""), 9) = ?', [$last9])
-                        ->orWhereRaw('RIGHT(COALESCE(to_phone, ""), 9) = ?', [$last9]);
-                })
-                ->orderByRaw('COALESCE(received_at, sent_at, created_at) desc')
-                ->orderBy('id', 'desc')
-                ->get();
-        }
-
-        $conversationWindow = $this->resolveConversationWindow($normalizedPhone);
+        $embeddedMessages = $normalizedPhone === '' ? collect() : WhatsAppMessage::conversacion($normalizedPhone)->get();
+        $conversationWindow = WhatsAppMessage::ventana($normalizedPhone);
 
         $indexContext = $this->buildIndexContextFromRequest($request);
         $returnUrl = $this->getReturnUrl($request);
 
         return view($this->zona() . '.reparacion', compact('appointment', 'data', 'indexContext', 'returnUrl', 'normalizedPhone', 'embeddedMessages', 'conversationWindow'));
-    }
-
-    protected function resolveConversationWindow(string $normalizedPhone): array
-    {
-        if ($normalizedPhone === '') {
-            return [
-                'is_open' => false,
-                'reason' => 'no_phone',
-                'last_inbound_at' => null,
-                'expires_at' => null,
-                'seconds_remaining' => 0,
-            ];
-        }
-
-        $last9 = substr($normalizedPhone, -9);
-
-        $lastInbound = WhatsAppMessage::query()
-            ->where('direction', 'inbound')
-            ->where(function ($query) use ($normalizedPhone, $last9) {
-                $query->where('from_phone', $normalizedPhone)
-                    ->orWhereRaw('RIGHT(COALESCE(from_phone, ""), 9) = ?', [$last9]);
-            })
-            ->orderByRaw('COALESCE(received_at, created_at) desc')
-            ->orderBy('id', 'desc')
-            ->first();
-
-        if (!$lastInbound) {
-            return [
-                'is_open' => false,
-                'reason' => 'no_inbound',
-                'last_inbound_at' => null,
-                'expires_at' => null,
-                'seconds_remaining' => 0,
-            ];
-        }
-
-        $lastInboundAt = $lastInbound->received_at ?? $lastInbound->created_at;
-        if (!$lastInboundAt instanceof Carbon) {
-            $lastInboundAt = Carbon::parse((string) $lastInboundAt);
-        }
-
-        $expiresAt = $lastInboundAt->copy()->addDay();
-        $now = now();
-        $isOpen = $now->lt($expiresAt);
-
-        return [
-            'is_open' => $isOpen,
-            'reason' => $isOpen ? 'open' : 'expired',
-            'last_inbound_at' => $lastInboundAt,
-            'expires_at' => $expiresAt,
-            'seconds_remaining' => max(0, $now->diffInSeconds($expiresAt, false)),
-        ];
     }
 
     public function updateReparacion(Request $request, Appointment $appointment)
@@ -734,57 +615,52 @@ abstract class OrdenController extends Controller
             'componentes' => 'array',
             'componentes.*.id' => 'exists:components,id',
             'componentes.*.checked' => 'boolean',
-            'kilometros' => 'nullable|numeric|min:0',
+            'kilometros' => 'nullable|numeric|min:0|max:999999',
             'descripcion_problema' => 'nullable|string|max:1000',
-            'idprograma' => 'nullable|string|max:200',
         ]);
 
+        if ($vuelta = $this->yaTerminada($request, $appointment)) {
+            return $vuelta;
+        }
+
         try {
-            $usuarioTallerId   = auth()->id();
-            $ajusteTiempo = 0;
+            $trabajos = DB::table('appointment_component')->where('appointment_id', $appointment->id)->get();
 
             foreach ($request->input('componentes', []) as $component) {
-                $checked = isset($component['checked']) ? true : false;
+                $hecho = !empty($component['checked']);
 
-                $pivot = DB::table('appointment_component')
-                    ->where('appointment_id', $appointment->id)
-                    ->where('componente_id', $component['id'])
-                    ->first();
+                // Lo que aquí no se ha tocado se deja: otro ha podido marcarlo con esta pantalla abierta
+                if (isset($component['antes']) && $hecho === (bool) $component['antes']) {
+                    continue;
+                }
 
-                if ($pivot) {
-                    if ($checked && !$pivot->checked) {
-                        $ajusteTiempo -= (int) $pivot->horas_trabajo;
-                    }
+                // Solo los que cambian: así cada trabajo conserva el mecánico que lo hizo
+                $cambian = $trabajos
+                    ->where('componente_id', $component['id'] ?? null)
+                    ->filter(fn ($trabajo) => (bool) $trabajo->checked !== $hecho)
+                    ->pluck('id');
 
-                    // Al desmarcar un trabajo hecho se devuelven sus minutos
-                    if (!$checked && $pivot->checked) {
-                        $ajusteTiempo += (int) $pivot->horas_trabajo;
-                    }
-
-                    DB::table('appointment_component')
-                        ->where('appointment_id', $appointment->id)
-                        ->where('componente_id', $component['id'])
-                        ->update([
-                            'checked' => $checked,
-                            'usuario_taller_id' => $checked ? $usuarioTallerId : null,
-                        ]);
+                if ($cambian->isNotEmpty()) {
+                    DB::table('appointment_component')->whereIn('id', $cambian)->update([
+                        'checked' => $hecho,
+                        'usuario_taller_id' => $hecho ? auth()->id() : null,
+                        'updated_at' => now(),
+                    ]);
                 }
             }
 
-            if ($ajusteTiempo !== 0) {
-                $appointment->tiempo_reparacion = max(0, $appointment->tiempo_reparacion + $ajusteTiempo);
-                $appointment->save();
-            }
+            $appointment->update(['tiempo_reparacion' => $appointment->minutosPorHacer()]);
 
             if ($request->filled('kilometros')) {
-                $appointment->bike->kilometros = $request->input('kilometros');
-                $appointment->bike->save();
+                $appointment->bike->update(['kilometros' => (int) $request->input('kilometros')]);
             }
 
-            if ($request->has('descripcion_problema')) {
-                $descripcion = $request->input('descripcion_problema');
-                $appointment->descripcion_problema = (strtolower(trim($descripcion)) === 'nada') ? null : $descripcion;
-                $appointment->save();
+            // La incidencia, igual: sin cambios aquí, no se pisa la que haya escrito otro
+            $descripcion = $request->input('descripcion_problema');
+            $sinTocar = $request->has('incidencia_antes') && $descripcion === $request->input('incidencia_antes');
+
+            if ($request->has('descripcion_problema') && !$sinTocar) {
+                $appointment->update(['descripcion_problema' => strtolower(trim((string) $descripcion)) === 'nada' ? null : $descripcion]);
             }
 
             return $this->volverAlListado($request)

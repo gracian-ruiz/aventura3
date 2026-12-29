@@ -12,6 +12,7 @@ class VerifyCsrfToken extends Middleware
      * @var array<int, string>
      */
     protected $except = [
-        //
+        // El código del enlace ya identifica al cliente; así puede pensárselo sin que caduque la página
+        'confirmacion/presupuesto/*',
     ];
 }

@@ -32,6 +32,7 @@
         <!-- Page Content -->
 <main class="flex-grow w-full app-content">
     <div class="w-full text-[15px] sm:text-base leading-relaxed">
+    @include('partials.avisos')
     @yield('content')
     {{ $slot ?? '' }}
   </div>

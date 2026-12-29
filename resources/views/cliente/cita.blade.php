@@ -1,53 +1,34 @@
 @extends('layouts.app-cliente')
 
 @section('content')
-<div class="w-full mt-5">
-    <h2 class="text-center mb-4">Pedir Cita para {{ $bike->marca }} - {{ $bike->nombre }}</h2>
+<div class="mx-auto max-w-3xl">
+    <h1 class="app-title">Pedir cita</h1>
+    <p class="mb-4 text-slate-600">{{ trim($bike->marca . ' ' . $bike->nombre) }}</p>
 
-    {{-- ✅ Mensaje de éxito al crear la cita --}}
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show text-center" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-
-    <div class="alert alert-info text-center mb-4">
-        Recuerda: debes llevar la bicicleta al taller el día que selecciones. Una vez esté en el taller, se revisará y se hará un presupuesto sobre la reparación.
-    </div>
-
-    <form method="POST" action="{{ route('cliente.guardarCita') }}">
+    <form method="POST" action="{{ route('cliente.guardarCita') }}" class="app-panel p-5 sm:p-8">
         @csrf
         <input type="hidden" name="bike_id" value="{{ $bike->id }}">
 
-        <div class="card shadow-sm border-0">
-            <div class="card-body">
-                <div class="mb-3">
-                    <label for="fecha" class="form-label fw-bold">Selecciona una fecha</label>
-                    <select name="fecha" id="fecha" class="form-select" required>
-                        <option value="">-- Elige una fecha disponible --</option>
-                        @foreach($fechasDisponibles as $fecha)
-                            <option value="{{ $fecha }}">
-                                {{ \Carbon\Carbon::parse($fecha)->translatedFormat('l, d F Y') }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
+        <p class="mb-4 text-slate-700">Trae la bicicleta al taller el día que elijas. La revisamos y te enviamos el presupuesto antes de reparar nada.</p>
 
-                <div class="mb-3">
-                    <label for="descripcion_problema" class="form-label fw-bold">Descripción del problema</label>
-                    <textarea name="descripcion_problema"
-                              id="descripcion_problema"
-                              class="form-control"
-                              rows="3"
-                              placeholder="Describe brevemente el problema..." required></textarea>
-                </div>
+        <div class="mb-4">
+            <label for="fecha" class="mb-1 block font-semibold">Día</label>
+            <select name="fecha" id="fecha" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-base" required>
+                <option value="">Elige un día</option>
+                @foreach ($fechasDisponibles as $fecha)
+                    <option value="{{ $fecha }}" @selected(old('fecha') === $fecha)>{{ ucfirst(\Carbon\Carbon::parse($fecha)->locale('es')->translatedFormat('l j \d\e F')) }}</option>
+                @endforeach
+            </select>
+        </div>
 
-                <div class="text-center">
-                    <button type="submit" class="btn btn-success px-5">Confirmar Cita</button>
-                    <a href="{{ route('cliente.perfil') }}" class="btn btn-secondary px-4 ms-2">Cancelar</a>
-                </div>
-            </div>
+        <div class="mb-5">
+            <label for="descripcion_problema" class="mb-1 block font-semibold">¿Qué le pasa a la bici?</label>
+            <textarea name="descripcion_problema" id="descripcion_problema" rows="4" maxlength="1000" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-base" placeholder="Ej.: el freno trasero roza y salta la cadena" required>{{ old('descripcion_problema') }}</textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <a href="{{ route('cliente.perfil') }}" class="app-act">Cancelar</a>
+            <button type="submit" class="app-btn app-btn-success">Pedir cita</button>
         </div>
     </form>
 </div>

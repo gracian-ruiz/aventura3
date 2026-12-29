@@ -74,7 +74,7 @@ class RouteTest extends TestCase
         $componente = Component::factory()->create();
 
         $response = $this->actingAs($user)->post("/bikes/{$bike->id}/revisions", [
-            'componente_id'    => $componente->id,
+            'componentes'      => [$componente->id],
             'fecha_revision'   => now()->format('Y-m-d'),
             'descripcion'      => 'Cambio de frenos',
             'proxima_revision' => now()->addMonth()->format('Y-m-d'),

@@ -1,107 +1,49 @@
 @extends('layouts.app-cliente')
 
+@php($euros = fn ($valor) => number_format($valor, 2, ',', '.') . ' €')
+
 @section('content')
-<div class="w-full mt-4">
-    <h1 class="text-center mb-4">
-        @if($appointment->estado === 'en proceso')
-            🔧 Reparación en Curso #{{ $appointment->id }}
-        @elseif($appointment->estado === 'pendiente')
-            ⏳ Reparación Pendiente #{{ $appointment->id }}
-        @else
-            🧾 Detalle de Reparación #{{ $appointment->id }}
+<div class="mx-auto max-w-3xl">
+    <h1 class="app-title">Reparación {{ $appointment->id }}</h1>
+    <p class="mb-4 text-slate-600">{{ trim($appointment->bike->marca . ' ' . $appointment->bike->nombre) }}</p>
+
+    <section class="app-panel p-5 sm:p-8">
+        <p class="mb-3"><span class="app-status {{ ['en proceso' => 'app-status-info', 'reparacion' => 'app-status-info', 'pendiente' => 'app-status-warning', 'completada' => 'app-status-success', 'denegado' => 'app-status-danger'][$appointment->estado] ?? '' }}">{{ $appointment->estadoParaCliente() }}</span></p>
+
+        @if (in_array($appointment->estado, ['pendiente', 'en proceso', 'reparacion'], true))
+            <p>{{ ($fecha = $appointment->fecha_asignada ?: $appointment->calendario) ? 'Fecha prevista: ' . \Carbon\Carbon::parse($fecha)->format('d/m/Y') : 'El taller todavía no ha puesto fecha.' }}</p>
         @endif
-    </h1>
+        @if ($appointment->descripcion_cliente)
+            <p class="break-words text-slate-600">Nos dijiste: {{ $appointment->descripcion_cliente }}</p>
+        @endif
 
-    {{-- Banner de estado --}}
-    @if($appointment->estado === 'en proceso')
-        <div class="alert alert-primary text-center mb-4">
-            <i class="bi bi-tools fs-4"></i>
-            <h5 class="mt-2 mb-0">Tu bicicleta está siendo reparada en este momento</h5>
-            <small>A continuación puedes ver el progreso de la reparación</small>
-        </div>
-    @elseif($appointment->estado === 'pendiente')
-        <div class="alert alert-warning text-center mb-4">
-            <i class="bi bi-hourglass-split fs-4"></i>
-            <h5 class="mt-2 mb-0">Tu presupuesto ha sido aprobado</h5>
-            <small>La reparación comenzará próximamente</small>
-        </div>
-    @endif
-
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
-            <h5 class="card-title">{{ $appointment->bike->marca }} - {{ $appointment->bike->nombre }}</h5>
-            <p><strong>Fecha Asignada:</strong> {{ $appointment->fecha_asignada ? \Carbon\Carbon::parse($appointment->fecha_asignada)->format('d/m/Y') : 'Por asignar' }}</p>
-            <p><strong>Prioridad:</strong> 
-                <span class="badge 
-                    @if($appointment->prioridad === 'premium') bg-dark
-                    @elseif($appointment->prioridad === 'urgente') bg-danger
-                    @else bg-primary
-                    @endif">
-                    {{ ucfirst($appointment->prioridad) }}
-                </span>
-            </p>
-            <p><strong>Estado:</strong> 
-                <span class="badge 
-                    @if($appointment->estado === 'en proceso') bg-primary
-                    @elseif($appointment->estado === 'pendiente') bg-warning text-dark
-                    @else bg-success
-                    @endif">
-                    {{ ucfirst($appointment->estado) }}
-                </span>
-            </p>
-            @if($appointment->descripcion_problema || $appointment->descripcion_cliente)
-                <p><strong>Descripción del Problema:</strong> {{ $appointment->descripcion_problema ?? $appointment->descripcion_cliente ?? '—' }}</p>
-            @endif
-            <p><strong>Tiempo Estimado:</strong> {{ $appointment->horas_total }} min</p>
-            <p><strong>Precio Total:</strong> <span class="text-success fs-5">{{ number_format($appointment->precio_total, 2) }} €</span></p>
-        </div>
-    </div>
-
-    <h4 class="mb-3">🧩 Trabajos a Realizar</h4>
-
-    <div class="table-responsive">
-        <table class="table table-bordered text-center align-middle shadow-sm">
-            <thead class="table-light">
-                <tr>
-                    <th>Componente</th>
-                    <th>Texto</th>
-                    <th>Horas</th>
-                    <th>Precio (€)</th>
-                    <th>Estado</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($data as $item)
-                    <tr>
-                        <td>{{ $item->component_nombre }}</td>
-                        <td>{{ $item->texto ?? '—' }}</td>
-                        <td>{{ $item->horas_trabajo }}</td>
-                        <td>{{ number_format($item->total_precio, 2) }}</td>
-                        <td>
-                            @if($item->checked)
-                                <span class="badge bg-success">Completado</span>
-                            @else
-                                <span class="badge bg-warning text-dark">Pendiente</span>
+        <h2 class="mt-5 mb-2 text-lg font-semibold">Trabajos</h2>
+        @if ($lineas->isEmpty())
+            <p class="mb-0 text-slate-600">No hay trabajos anotados.</p>
+        @else
+            <ul class="m-0 list-none divide-y divide-slate-200 border-y border-slate-200 p-0">
+                @foreach ($lineas as $linea)
+                    <li class="flex items-start justify-between gap-4 py-3">
+                        <div class="min-w-0 break-words">
+                            <p class="mb-0 font-semibold">{{ $linea->nombre }}</p>
+                            @if (filled($linea->texto) && $linea->texto !== $linea->nombre)
+                                <p class="mb-0 whitespace-pre-line text-sm text-slate-600">{{ $linea->texto }}</p>
                             @endif
-                        </td>
-                    </tr>
+                            @if ($appointment->estado === 'en proceso')
+                                <p class="mb-0 text-sm {{ $linea->checked ? 'text-green-700' : 'text-slate-600' }}">{{ $linea->checked ? 'Hecho' : 'Por hacer' }}</p>
+                            @endif
+                        </div>
+                        <p class="mb-0 shrink-0 font-semibold tabular-nums">{{ $euros($linea->importe) }}</p>
+                    </li>
                 @endforeach
-            </tbody>
-            <tfoot class="fw-bold table-secondary">
-                <tr>
-                    <td colspan="2" class="text-end">Totales:</td>
-                    <td>{{ $data->sum('horas_trabajo') }}</td>
-                    <td>{{ number_format($data->sum('total_precio'), 2) }} €</td>
-                    <td></td>
-                </tr>
-            </tfoot>
-        </table>
-    </div>
+            </ul>
+            <p class="mt-4 mb-0 flex items-baseline justify-between gap-4 text-xl font-bold">
+                <span>Total <span class="text-sm font-normal text-slate-600">IVA incluido</span></span>
+                <span class="tabular-nums">{{ $euros($lineas->sum('importe')) }}</span>
+            </p>
+        @endif
+    </section>
 
-    <div class="text-center mt-4">
-        <a href="{{ route('cliente.perfil') }}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left"></i> Volver al Perfil
-        </a>
-    </div>
+    <a href="{{ route('cliente.perfil') }}" class="app-act mt-4">Volver a mis bicicletas</a>
 </div>
 @endsection

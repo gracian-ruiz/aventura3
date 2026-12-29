@@ -44,7 +44,7 @@ class RevisionGeneralTest extends TestCase
 
         $bicis = $this->actingAs($cliente)->get(route('cliente.perfil'))->assertOk()->viewData('bikes');
 
-        $this->assertSame([['en proceso'], ['pendiente']], $bicis->map(fn ($bici) => $bici->appointments->pluck('estado')->values()->all())->all());
+        $this->assertSame(['en proceso', 'pendiente'], $bicis->map(fn ($bici) => $bici->cita->estado)->all());
     }
 
     public function test_la_bandeja_agrupa_por_cliente_y_ensena_el_ultimo_mensaje_real(): void

@@ -11,6 +11,9 @@
         Header always set Content-Security-Policy "frame-ancestors https://aventurabike.es"
     </IfModule>
 
+    # PDF de presupuestos y DNI de versiones antiguas: su nombre se puede adivinar y llevan datos de clientes
+    RewriteRule ^storage/(presupuestos|uploads)/ - [F,L]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

@@ -52,3 +52,71 @@ window.addEventListener('pageshow', (event) => {
     // Al volver atrás con la página guardada, los enlaces vuelven a funcionar
     if (event.persisted && document.querySelector('a[data-enviado]')) location.reload();
 });
+
+// Un formulario que guarda algo no se envía dos veces por pulsar dos veces
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (event.defaultPrevented || form.getAttribute('method')?.toLowerCase() !== 'post') return;
+    if (form.dataset.enviando) {
+        event.preventDefault();
+        return;
+    }
+    form.dataset.enviando = '1';
+    event.submitter?.setAttribute('aria-busy', 'true');
+    // Si la página no cambia (una descarga, por ejemplo), se puede volver a usar
+    setTimeout(() => liberar(form), 10000);
+});
+const liberar = (form) => {
+    delete form.dataset.enviando;
+    form.querySelectorAll('[aria-busy]').forEach((button) => button.removeAttribute('aria-busy'));
+};
+window.addEventListener('pageshow', () => document.querySelectorAll('form[data-enviando]').forEach(liberar));
+
+// Fotos (data-reducir="id donde verlas"): se achican antes de subirlas, porque las del móvil pesan demasiado
+const reducirFoto = async (file) => {
+    const url = URL.createObjectURL(file);
+    try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const scale = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+        if (scale === 1 && file.size < 1000000 && /\/(jpeg|png|webp)$/.test(file.type)) return file;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+        return blob ? new File([blob], `${file.name.replace(/\.\w+$/, '')}.jpg`, { type: 'image/jpeg' }) : file;
+    } catch {
+        return file; // no es una foto que sepa leer este navegador: que decida el servidor
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+};
+document.addEventListener('change', async (event) => {
+    const input = event.target;
+    if (!input.matches?.('input[type="file"][data-reducir]')) return;
+    const turn = input.dataset.turno = String(Number(input.dataset.turno || 0) + 1);
+    const files = await Promise.all([...input.files].map(reducirFoto));
+    if (input.dataset.turno !== turn) return; // se han elegido otras mientras tanto
+    const data = new DataTransfer();
+    files.forEach((file) => data.items.add(file));
+    input.files = data.files;
+    document.getElementById(input.dataset.reducir)?.replaceChildren(...files.map((file) => {
+        const img = new Image();
+        img.src = URL.createObjectURL(file);
+        img.alt = file.name;
+        img.className = 'app-photo-preview';
+        return img;
+    }));
+});
+document.addEventListener('reset', (event) => {
+    event.target.querySelectorAll('[data-reducir]').forEach((input) => document.getElementById(input.dataset.reducir)?.replaceChildren());
+});
+
+// Cada pestaña del navegador con su nombre, para encontrarlas cuando hay varias abiertas
+const title = document.querySelector('h1')?.textContent.trim().replace(/\s+/g, ' ');
+if (title && !document.title.startsWith(title)) document.title = `${title} · ${document.title}`;

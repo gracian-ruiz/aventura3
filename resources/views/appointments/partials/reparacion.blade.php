@@ -7,14 +7,10 @@
     $bikeNombre = trim(($bike->marca ?? '') . ' ' . ($bike->nombre ?? '')) ?: 'Bicicleta';
     $cliente = $data->first()->user_name ?? $bike?->user?->name ?? 'Cliente';
     $telefono = $normalizedPhone ?? '';
-    $ventanaAbierta = !empty($conversationWindow['is_open']);
-    $ventanaFin = $conversationWindow['expires_at'] ?? null;
     $mecanicos = \App\Models\User::whereIn('id', $data->pluck('usuario_taller_id')->filter()->unique())->pluck('name', 'id');
     $hayOld = session()->hasOldInput('return_page');
-    $conFoto = old('template_key', 'comversacion_problema_taller') === 'comversacion_problema_taller';
 
-    $campo = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-base disabled:bg-slate-100 disabled:text-slate-500';
-    $etiqueta = 'block text-sm font-medium text-slate-600 mb-1';
+    $campo = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-base';
     $botonSecundario = 'app-btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50';
 @endphp
 
@@ -39,16 +35,6 @@
         </div>
     </div>
 
-    @if (session('success'))
-        <div class="mb-5 rounded-lg border border-green-300 bg-green-50 p-4 text-green-800" role="status">{{ session('success') }}</div>
-    @endif
-    @if (session('error') || $errors->any())
-        <div class="mb-5 rounded-lg border border-red-300 bg-red-50 p-4 text-red-800" role="alert">
-            @if (session('error'))<p>{{ session('error') }}</p>@endif
-            @foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach
-        </div>
-    @endif
-
     <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         {{-- Reparación --}}
         <form id="repair-form" action="{{ route($zona . '.updateReparacion', $parametros) }}" method="POST" class="flex min-w-0 flex-col gap-5">
@@ -70,6 +56,7 @@
                         @endphp
                         <label class="relative block cursor-pointer">
                             <input type="hidden" name="componentes[{{ $item->componente_id }}][id]" value="{{ $item->componente_id }}">
+                            <input type="hidden" name="componentes[{{ $item->componente_id }}][antes]" value="{{ (int) $item->checked }}">
                             <input type="checkbox" name="componentes[{{ $item->componente_id }}][checked]" value="1" data-minutos="{{ (int) $item->horas_trabajo }}"
                                 class="repair-check peer absolute left-4 top-4 h-6 w-6 rounded border-slate-400 text-green-600" @checked($hecho)>
                             <span class="block rounded-lg border border-slate-300 py-4 pl-14 pr-4 hover:border-sky-400 peer-checked:border-green-600 peer-checked:bg-green-50">
@@ -95,6 +82,7 @@
                 <div>
                     <label for="descripcion_problema" class="mb-1 block text-lg font-semibold">Incidencia</label>
                     <p id="incidencia-ayuda" class="mb-2 text-sm text-slate-600">Escribe aquí si hay algún problema. Si ya está resuelto, déjalo vacío.</p>
+                    <input type="hidden" name="incidencia_antes" value="{{ $appointment->descripcion_problema }}">
                     <textarea name="descripcion_problema" id="descripcion_problema" rows="3" maxlength="1000" aria-describedby="incidencia-ayuda"
                         class="{{ $campo }} [&:not(:placeholder-shown)]:border-red-400 [&:not(:placeholder-shown)]:bg-red-50"
                         placeholder="Sin incidencias">{{ $hayOld ? old('descripcion_problema') : $appointment->descripcion_problema }}</textarea>
@@ -121,62 +109,18 @@
                 </section>
             @else
                 <section class="app-panel overflow-hidden">
-                    <div class="p-4 sm:px-6">
-                        <h2 class="text-lg font-semibold">WhatsApp con {{ $cliente }}</h2>
-                        <p class="text-sm {{ $ventanaAbierta ? 'text-green-800' : 'text-amber-800' }}">
-                            @if ($ventanaAbierta)
-                                Puedes escribirle hasta el {{ $ventanaFin?->format('d/m \a \l\a\s H:i') }}.
-                            @else
-                                Han pasado más de 24 h desde su último mensaje o aún no ha escrito. Usa «Avisar de un problema» y, cuando conteste, podrás chatear.
-                            @endif
-                        </p>
-                    </div>
-                    <div id="repair-chat" class="h-[45vh] min-h-[300px] overflow-y-auto border-y border-slate-200 bg-[#f0f2f5] p-3 sm:px-6"
-                        data-partial-url="{{ route('whatsapp.show', ['phone' => $telefono, 'partial' => 1]) }}">
-                        @include('whatsapp.partials.messages', ['messages' => $embeddedMessages])
-                    </div>
-                    @if ($ventanaAbierta)
-                        <form id="repair-chat-form" method="POST" action="{{ route('whatsapp.reply', ['phone' => $telefono]) }}" enctype="multipart/form-data" class="p-4 sm:px-6">
-                            @csrf
-                            <label for="repair-chat-body" class="{{ $etiqueta }}">Mensaje</label>
-                            <textarea id="repair-chat-body" name="body" rows="2" class="{{ $campo }}" placeholder="Escribe un mensaje…"></textarea>
-                            <div class="mt-3 flex flex-wrap items-end justify-between gap-3">
-                                <label class="min-w-0"><span class="{{ $etiqueta }}">Foto (opcional, máx. 5 MB)</span>
-                                    <input type="file" name="image" accept="image/jpeg,image/png,image/webp" class="max-w-full text-sm"></label>
-                                <button type="submit" class="app-btn app-btn-success disabled:opacity-50">Enviar</button>
-                            </div>
-                            <p id="repair-chat-status" class="mt-2 text-sm" aria-live="polite"></p>
-                        </form>
-                    @endif
+                    <h2 class="px-4 pb-1 pt-4 text-lg font-semibold sm:px-6">WhatsApp con {{ $cliente }}</h2>
+                    @include('whatsapp.partials.chat', [
+                        'mensajes' => $embeddedMessages, 'ventana' => $conversationWindow, 'alto' => 'h-[45vh] min-h-[300px]', 'paraEmpezar' => 'Usa «Avisar de un problema»',
+                    ])
                 </section>
 
-                <details class="app-panel group" @if (!$ventanaAbierta || old('template_key')) open @endif>
+                <details class="app-panel group" @if (!$conversationWindow['is_open'] || old('template_key')) open @endif>
                     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-lg font-semibold sm:px-6">
                         Avisar de un problema
                         <svg class="h-5 w-5 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg>
                     </summary>
-                    <form id="problem-form" method="POST" action="{{ route('whatsapp.template', ['phone' => $telefono]) }}" enctype="multipart/form-data" class="flex flex-col gap-4 px-4 pb-4 sm:px-6 sm:pb-6">
-                        @csrf
-                        <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de aviso">
-                            @foreach (['comversacion_problema_taller' => 'Con foto', 'conversacion_problema_taller_sin_imagen' => 'Sin foto'] as $plantilla => $texto)
-                                <label class="cursor-pointer">
-                                    <input type="radio" name="template_key" value="{{ $plantilla }}" class="peer sr-only" @checked($conFoto === ($texto === 'Con foto'))>
-                                    <span class="block rounded-lg border border-slate-300 py-2 text-center text-sm font-semibold peer-checked:border-sky-700 peer-checked:bg-sky-700 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-sky-500 peer-focus-visible:ring-offset-2">{{ $texto }}</span>
-                                </label>
-                            @endforeach
-                        </div>
-                        <label class="block"><span class="{{ $etiqueta }}">¿Dónde está el problema?</span>
-                            <input type="text" name="issue_area" maxlength="190" required class="{{ $campo }}" placeholder="Ej.: el freno delantero" value="{{ old('issue_area') }}"></label>
-                        <label class="block"><span class="{{ $etiqueta }}" id="reply-label"></span>
-                            <input type="text" name="customer_reply_request" maxlength="250" required class="{{ $campo }}" value="{{ old('customer_reply_request') }}"></label>
-                        <label class="block" id="problem-photo"><span class="{{ $etiqueta }}">Foto (máx. 5 MB)</span>
-                            <input type="file" name="template_image" accept="image/jpeg,image/png,image/webp" class="max-w-full text-sm"></label>
-                        <div>
-                            <p class="{{ $etiqueta }}">El cliente recibirá:</p>
-                            <p id="problem-preview" class="break-words rounded-lg bg-[#d9fdd3] p-3 text-slate-900"></p>
-                        </div>
-                        <button type="submit" class="app-btn app-btn-success self-start disabled:opacity-50">Enviar aviso</button>
-                    </form>
+                    @include('whatsapp.partials.aviso-problema')
                 </details>
             @endif
         </div>
@@ -225,107 +169,13 @@
     });
     refreshRepair();
 
-    // --- Aviso de un problema (plantillas) ---
-    const problemForm = $('problem-form');
-    if (problemForm) {
-        const fields = problemForm.elements;
-        const customer = @json($cliente);
-        const refreshProblem = () => {
-            const withPhoto = fields.template_key.value === 'comversacion_problema_taller';
-            const area = fields.issue_area.value.trim() || '…';
-            const reply = fields.customer_reply_request.value.trim() || '…';
-            $('problem-photo').classList.toggle('hidden', !withPhoto);
-            fields.template_image.disabled = !withPhoto;
-            fields.template_image.required = withPhoto;
-            $('reply-label').textContent = withPhoto ? '¿Qué debe decirnos el cliente?' : '¿Qué habrá que hacer?';
-            fields.customer_reply_request.placeholder = withPhoto ? 'Ej.: si autorizas cambiar la pieza' : 'Ej.: cambiar las pastillas';
-            $('problem-preview').textContent = `Hola ${customer}, hemos detectado un problema en tu bicicleta en ${area}. ` + (withPhoto
-                ? `Te paso la imagen para que lo veas y nos digas ${reply}, dinos si seguimos adelante.`
-                : `Y habra que ${reply}, dinos si seguimos adelante.`);
-        };
-        problemForm.addEventListener('input', refreshProblem);
-        problemForm.addEventListener('submit', (event) => {
-            if (isDirty() && !confirm('Tienes cambios de la reparación sin guardar y se perderán al enviar el aviso. ¿Enviarlo de todas formas?')) {
-                event.preventDefault();
-                return;
-            }
-            leaving = true;
-            problemForm.querySelector('[type="submit"]').disabled = true;
-        });
-        window.addEventListener('pageshow', () => { problemForm.querySelector('[type="submit"]').disabled = false; });
-        refreshProblem();
-    }
-
-    // --- Chat ---
-    const chat = $('repair-chat');
-    if (!chat) return;
-    const signature = (root) => {
-        const inner = root.querySelector('#chat-messages-inner');
-        return inner ? [inner.dataset.count, inner.dataset.firstId, inner.dataset.lastId].join('|') : '';
-    };
-    let lastSignature = signature(chat);
-    let refreshing = false;
-
-    async function refreshMessages() {
-        if (document.hidden || refreshing) return;
-        refreshing = true;
-        try {
-            const url = new URL(chat.dataset.partialUrl, window.location.origin);
-            url.searchParams.set('_t', Date.now());
-            const response = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
-            if (!response.ok) return;
-            const html = await response.text();
-            const incoming = document.createElement('template');
-            incoming.innerHTML = html;
-            const next = signature(incoming.content);
-            if (next && next !== lastSignature) {
-                chat.innerHTML = html;
-                lastSignature = next;
-            }
-        } catch (error) {
-            // se reintenta en el siguiente ciclo
-        } finally {
-            refreshing = false;
-        }
-    }
-    refreshMessages();
-    document.addEventListener('visibilitychange', refreshMessages);
-    setInterval(refreshMessages, 5000);
-
-    const chatForm = $('repair-chat-form');
-    if (!chatForm) return;
-    const button = chatForm.querySelector('[type="submit"]');
-    const status = $('repair-chat-status');
-    const showStatus = (text, color) => { status.textContent = text; status.style.color = color; };
-
-    chatForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        if (button.disabled) return;
-        if (!chatForm.elements.body.value.trim() && !chatForm.elements.image.files.length) {
-            showStatus('Escribe un mensaje o elige una foto.', '#b91c1c');
+    // Avisar de un problema recarga la página: lo que no se haya guardado se pierde
+    $('problem-form')?.addEventListener('submit', (event) => {
+        if (isDirty() && !confirm('Tienes cambios de la reparación sin guardar y se perderán al enviar el aviso. ¿Enviarlo de todas formas?')) {
+            event.preventDefault();
             return;
         }
-        button.disabled = true;
-        showStatus('Enviando…', '#475569');
-        try {
-            const response = await fetch(chatForm.action, {
-                method: 'POST',
-                body: new FormData(chatForm),
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                credentials: 'same-origin',
-            });
-            if (!response.ok) {
-                const payload = await response.json().catch(() => null);
-                throw new Error(payload?.message || 'No se pudo enviar el mensaje.');
-            }
-            chatForm.reset();
-            showStatus('Mensaje enviado.', '#166534');
-            await refreshMessages();
-        } catch (error) {
-            showStatus(error.message || 'No se pudo enviar el mensaje.', '#b91c1c');
-        } finally {
-            button.disabled = false;
-        }
+        leaving = true;
     });
 })();
 </script>

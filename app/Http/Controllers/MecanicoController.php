@@ -76,16 +76,7 @@ class MecanicoController extends OrdenController
 
         // 🔍 Buscador
         if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->whereHas('bike', function ($q2) use ($search) {
-                    $q2->where('nombre', 'like', "%{$search}%")
-                        ->orWhere('marca', 'like', "%{$search}%")
-                        ->orWhereHas('user', function ($qq) use ($search) {
-                            $qq->where('name', 'like', "%{$search}%");
-                        });
-                })
-                ->orWhere('idprograma', 'like', "%{$search}%");
-            });
+            $query->buscar($search);
         }
 
         // 🔹 Orden por prioridad y fecha (igual que appointments.index)
@@ -114,6 +105,6 @@ class MecanicoController extends OrdenController
             $appointment->usuarios_asignados = $mecanicos->only($asignados($appointment))->values();
         }
 
-        return view('mecanico.index', compact('appointments', 'search', 'filtro'));
+        return view('mecanico.index', compact('appointments', 'search', 'filtro') + ['sinAvisar' => $this->sinAvisar()]);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Appointment;
+use App\Models\WhatsAppMessage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -114,7 +115,7 @@ class AppointmentController extends OrdenController
         // 🔹 Paginar
         $appointments = $query->paginate(8)->appends(['search' => $search, 'filtro' => $filtro]);
 
-        return view('appointments.index', compact('appointments', 'search', 'filtro'));
+        return view('appointments.index', compact('appointments', 'search', 'filtro') + ['sinAvisar' => $this->sinAvisar()]);
     }
 
     public function historico(Request $request)
@@ -123,18 +124,14 @@ class AppointmentController extends OrdenController
 
         $completedAppointments = Appointment::with('bike.user', 'componentes')
             ->where('estado', 'completada')
-            ->when($search, function ($query, $search) {
-                // Agrupado para que la búsqueda no se salte el filtro de completadas
-                $query->where(function ($grupo) use ($search) {
-                    $grupo->whereHas('bike', fn ($q) => $q->where('nombre', 'like', "%{$search}%"))
-                        ->orWhereHas('bike.user', fn ($q) => $q->where('name', 'like', "%{$search}%"))
-                        ->orWhereHas('componentes', fn ($q) => $q->where('nombre', 'like', "%{$search}%"));
-                });
-            })
+            ->buscar($search)
             ->orderBy('updated_at', 'desc')
-            ->paginate(10);
+            ->paginate(10)
+            ->appends(['search' => $search]);
 
-        return view('appointments.historico', compact('completedAppointments', 'search'));
+        $noEntregados = WhatsAppMessage::noEntregados($completedAppointments->pluck('id'));
+
+        return view('appointments.historico', compact('completedAppointments', 'search', 'noEntregados'));
     }
 
     public function calendariocitas()
@@ -144,7 +141,7 @@ class AppointmentController extends OrdenController
 
             DB::table('appointments')
                 ->whereNotNull('calendario')
-                ->where('estado', '!=', 'completada')
+                ->whereIn('estado', Appointment::ABIERTAS)
                 ->where('calendario', '<', $hoy)
                 ->update(['calendario' => $hoy]);
 
@@ -160,7 +157,7 @@ class AppointmentController extends OrdenController
                     'appointments.estado'
                 )
                 ->whereNotNull('appointments.calendario')
-                ->where('appointments.estado', '!=', 'completada')
+                ->whereIn('appointments.estado', Appointment::ABIERTAS)
                 ->get();
 
             $eventos = $resultados->map(function ($item) {
@@ -189,17 +186,24 @@ class AppointmentController extends OrdenController
 
     public function quitarOrdenTaller(Request $request, Appointment $appointment)
     {
-        try {
-            // Cambiar estado a presupuesto
-            $appointment->update([
-                'estado' => 'presupuesto',
-            ]);
-
+        if (!in_array($appointment->estado, self::EN_TALLER, true)) {
             return $this->volverAlListado($request)
-                ->with('success', '✅ La cita se ha pasado a estado presupuesto correctamente.');
-        } catch (\Exception $e) {
-            return redirect()->back()->with('error', '❌ Error al actualizar la cita: ' . $e->getMessage());
+                ->with('error', 'Esta orden ha cambiado mientras tanto y ya no está en el taller.');
         }
+
+        $appointment->update(['estado' => 'presupuesto']);
+
+        return $this->volverAlListado($request)
+            ->with('success', '✅ La orden ha vuelto a Presupuestos.');
+    }
+
+    /** Se le ha avisado por otro medio: deja de salir en la lista de clientes a los que llamar */
+    public function avisado(Appointment $appointment)
+    {
+        $appointment->timestamps = false; // en el histórico, la fecha sigue siendo la del día que se terminó
+        $appointment->update(['reparacion_enviado' => true]);
+
+        return back()->with('success', 'Apuntado: el cliente ya está avisado.');
     }
 
     public function calendarioAsignado()
@@ -233,7 +237,7 @@ class AppointmentController extends OrdenController
             }
 
             // 🧾 Título con cliente + bici
-            $titulo = '<b>' . e($item->bike->user->name) . '</b><br>' . e("{$item->bike->marca} - {$item->bike->nombre}");
+            $titulo = '<b>' . e($item->bike?->user?->name ?? 'Sin cliente') . '</b><br>' . e(trim("{$item->bike?->marca} {$item->bike?->nombre}") ?: 'Sin bicicleta');
 
             // 🛠️ Añadir texto si hay problema
             if (!empty($item->descripcion_problema) && strtolower(trim($item->descripcion_problema)) !== 'nada') {

@@ -10,32 +10,43 @@ use Illuminate\Http\Request;
 use Twilio\Rest\Client;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
 
 class RecordatorioController extends Controller
 {
     public function enviarRecordatorios()
     {
-        // Obtener revisiones con su componente relacionado
-        $revisiones = Revision::with('componente')->get();
+        // Toca avisar cuando faltan justo los días de preaviso del componente
+        $revisiones = Revision::with('componente', 'bike.user')
+            ->whereDate('proxima_revision', '>=', today())
+            ->get()
+            ->filter(fn ($revision) => $revision->componente && $revision->bike?->user
+                && Carbon::parse($revision->proxima_revision)->subDays($revision->componente->fecha_preaviso)->isToday())
+            ->reject(fn ($revision) => AvisoEnviado::where('revision_id', $revision->id)->whereDate('enviado_en', today())->exists());
+
+        $enviados = $fallidos = 0;
 
         foreach ($revisiones as $revision) {
-            if ($revision->proxima_revision && $revision->componente) {
-                $fechaProximaRevision = Carbon::parse($revision->proxima_revision);
-                $diasPreaviso = $revision->componente->fecha_preaviso; // Días antes para el recordatorio
-                $fechaRecordatorio = $fechaProximaRevision->subDays($diasPreaviso);
-
-                // Si hoy es la fecha del recordatorio, enviar WhatsApp
-                if (Carbon::today()->equalTo($fechaRecordatorio)) {
-                    $this->enviarMensajeWhatsApp($revision);
-                }
+            try {
+                $this->enviarMensajeWhatsApp($revision);
+                $enviados++;
+            } catch (\Throwable $e) {
+                $fallidos++;
+                Log::error('No se pudo enviar el recordatorio de revisión', ['revision_id' => $revision->id, 'error' => $e->getMessage()]);
             }
         }
 
-        if (app()->runningInConsole()) {
-            return response()->json(['message' => 'Los recordatorios se han enviado correctamente.']);
+        [$tipo, $mensaje] = match (true) {
+            $fallidos > 0 => ['error', "Recordatorios enviados: $enviados. No se han podido enviar: $fallidos."],
+            $enviados > 0 => ['success', $enviados === 1 ? '📩 Se ha enviado 1 recordatorio.' : "📩 Se han enviado $enviados recordatorios."],
+            default => ['success', 'Hoy no hay ningún recordatorio que enviar.'],
+        };
+
+        if (app()->runningInConsole() && !app()->runningUnitTests()) {
+            return response()->json(['message' => $mensaje]);
         }
 
-        return redirect()->route('avisos.index')->with('success', '📩 Los recordatorios de revisión se han enviado correctamente.');
+        return redirect()->route('avisos.index')->with($tipo, $mensaje);
     }
 
     private function enviarMensajeWhatsApp($revision)

@@ -638,11 +638,11 @@
 		display: flex;
 		gap: 0.5rem;
 		align-items: center;
-		flex-wrap: wrap;
 	}
 
 	.app-search-input {
-		width: 100%;
+		flex: 1 1 0%;
+		min-width: 0;
 		min-height: 42px;
 		border: 1px solid var(--app-border);
 		border-radius: 0.5rem;
@@ -800,16 +800,6 @@
 		display: none !important;
 	}
 
-	.app-dni-card {
-		width: 160px;
-		cursor: pointer;
-	}
-
-	.app-dni-img {
-		max-height: 120px;
-		object-fit: cover;
-	}
-
 	.badge-premium {
 		background: #f2ff63;
 		color: #111827;
@@ -884,6 +874,12 @@
 	}
 }
 
+/* Se pone desde app.js, que Tailwind no revisa */
+.app-photo-preview { height: 6rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; }
+
+/* Botón de un formulario que se está enviando */
+[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+
 @media (min-width: 640px) {
 	.app-content {
 		padding: 1.25rem 1.25rem;
@@ -939,11 +935,6 @@
 		min-width: 520px;
 	}
 
-	.app-search-row {
-		flex-direction: column;
-		align-items: stretch;
-	}
-
 	.app-card-actions {
 		grid-template-columns: 1fr;
 	}
@@ -951,11 +942,6 @@
 	.app-note-panel {
 		font-size: 1rem;
 		line-height: 1.6;
-	}
-
-	.app-dni-card {
-		width: 100%;
-		max-width: 180px;
 	}
 
 	.overflow-x-auto {

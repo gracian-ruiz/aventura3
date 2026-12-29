@@ -7,6 +7,7 @@ use App\Models\Bike;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class ClienteController extends Controller
@@ -18,27 +19,17 @@ class ClienteController extends Controller
     {
         $user = Auth::user();
 
-        // 🔹 Cargar bicicletas del usuario con SOLO la última cita (por ID más reciente)
+        // De cada bici interesa la última cita; las rechazadas no se enseñan
         $bikes = Bike::where('user_id', $user->id)
-            ->with(['appointments' => function ($q) {
-                $q->whereIn('estado', ['presupuesto', 'pendiente', 'en proceso', 'completada'])
-                  ->orderByDesc('id'); // La más reciente primero
-            }])
+            ->with(['appointments' => fn ($q) => $q
+                ->whereIn('estado', ['presupuesto', 'pendiente', 'en proceso', 'reparacion', 'completada'])
+                ->withCount('componentes')
+                ->orderByDesc('id')])
             ->get();
 
-        // Solo la última cita de cada bici (limit() dentro de with() dejaría una para todas las bicis)
-        $bikes->each(fn ($bike) => $bike->setRelation('appointments', $bike->appointments->take(1)));
-        
-        // 🔄 Para cada cita sin fecha_asignada, usar el calendario como fecha_asignada
-        foreach ($bikes as $bike) {
-            foreach ($bike->appointments as $appointment) {
-                // Si no tiene fecha_asignada pero tiene calendario, usar calendario
-                if (empty($appointment->fecha_asignada) && !empty($appointment->calendario)) {
-                    $appointment->fecha_asignada = $appointment->calendario;
-                }
-            }
-        }
-            
+        // (limit() dentro de with() dejaría una para todas las bicis)
+        $bikes->each(fn ($bike) => $bike->setRelation('cita', $bike->appointments->first()));
+
         return view('cliente.perfil', compact('user', 'bikes'));
     }
 
@@ -68,57 +59,31 @@ class ClienteController extends Controller
 
         $historial = Appointment::with('componentes')
             ->where('bike_id', $bike->id)
-            ->orderByDesc('fecha_asignada')
+            ->orderByDesc('id')
             ->get();
 
         return view('cliente.historial', compact('bike', 'historial'));
     }
 
+    /** Cita de una de sus bicis; las de otros clientes no se pueden abrir */
+    private function miCita($appointment_id): Appointment
+    {
+        $appointment = Appointment::with('bike')->findOrFail($appointment_id);
+
+        abort_unless($appointment->bike?->user_id === Auth::id(), 403, 'Esta cita no es de una de tus bicicletas.');
+
+        return $appointment;
+    }
+
     // 🔹 Mostrar reparación completa (igual que en showReparacion del taller)
     public function reparacionCompleta($appointment_id)
     {
-        $appointment = Appointment::findOrFail($appointment_id);
+        $appointment = $this->miCita($appointment_id);
 
-        // Seguridad: el cliente solo puede ver sus propias bicis
-        if ($appointment->bike->user_id !== Auth::id()) {
-            abort(403, 'No tienes permiso para ver esta reparación.');
-        }
-
-        $data = DB::table('appointment_component')
-            ->join('appointments', 'appointment_component.appointment_id', '=', 'appointments.id')
-            ->join('components', 'appointment_component.componente_id', '=', 'components.id')
-            ->join('bikes', 'appointments.bike_id', '=', 'bikes.id')
-            ->join('users', 'bikes.user_id', '=', 'users.id')
-            ->where('appointment_component.appointment_id', $appointment->id)
-            ->select(
-                'appointment_component.id',
-                'appointment_component.usuario_taller_id',
-                'appointment_component.texto',
-                'appointment_component.total_precio',
-                'appointment_component.horas_trabajo',
-                'appointment_component.checked',
-                'appointments.id as appointment_id',
-                'appointments.fecha_asignada',
-                'appointments.prioridad',
-                'appointments.estado',
-                'appointments.descripcion_problema',
-                'appointments.idprograma',
-                'appointments.estimacion_reparacion',
-                'appointments.horas_total',
-                'appointments.precio_total',
-                'components.id as componente_id',
-                'components.nombre as component_nombre',
-                'components.fecha_preaviso',
-                'components.fecha_revision',
-                'bikes.id as bike_id',
-                'bikes.nombre as bike_nombre',
-                'users.id as user_id',
-                'users.name as user_name',
-                'users.email as user_email'
-            )
-            ->get();
-
-        return view('cliente.reparacion_completa', compact('appointment', 'data'));
+        return view('cliente.reparacion_completa', [
+            'appointment' => $appointment,
+            'lineas' => $appointment->lineas(),
+        ]);
     }
 
     public function cita($bike_id)
@@ -127,58 +92,58 @@ class ClienteController extends Controller
             ->where('user_id', Auth::id()) // seguridad: solo sus bicis
             ->firstOrFail();
 
-        // 🔹 Verificar si el usuario es premium (ajusta el campo según tu tabla)
-        $esPremium = Auth::user()->role === 'premium';
-
-        // 🔹 Obtener la última fecha asignada en appointments
-        $ultimaFecha = DB::table('appointments')->max('fecha_asignada');
-
-        if ($ultimaFecha) {
-            $ultimaFecha = \Carbon\Carbon::parse($ultimaFecha);
-        } else {
-            $ultimaFecha = now();
-        }
-
-        // 🔹 Determinar desde cuándo puede empezar a elegir
-        $fechaInicio = $esPremium ? now() : $ultimaFecha->copy()->addDays(2);
-
-        // 🔹 Generar las fechas disponibles (14 días para no premium, 30 días para premium)
-        $fechasDisponibles = [];
-        $fecha = $fechaInicio->copy();
-        $limiteDias = $esPremium ? 30 : 14; // premium puede elegir más rango
-
-        for ($i = 0; $i < $limiteDias; $i++) {
-            $diaSemana = strtolower($fecha->format('l'));
-            if ($diaSemana !== 'sunday') { // excluir domingos
-                $fechasDisponibles[] = $fecha->format('Y-m-d');
-            }
-            $fecha->addDay();
-        }
+        $fechasDisponibles = $this->fechasParaCita();
 
         return view('cliente.cita', compact('bike', 'fechasDisponibles'));
     }
 
+    /**
+     * Días que se pueden elegir al pedir cita: los premium desde hoy y el resto
+     * dos días después de lo último que el taller tiene repartido. Nunca domingos.
+     *
+     * @return string[]
+     */
+    private function fechasParaCita(): array
+    {
+        if (Auth::user()->isPremium()) {
+            $fecha = now()->startOfDay();
+            $dias = 30;
+        } else {
+            // Los días que eligió otro cliente no cuentan: solo el reparto automático
+            $ultima = Appointment::whereIn('estado', ['pendiente', 'en proceso'])
+                ->where('fecha_fija', false)
+                ->max('fecha_asignada');
+            $fecha = now()->startOfDay()->max($ultima ?? now()->startOfDay())->addDays(2);
+            $dias = 14;
+        }
 
+        return collect(range(0, $dias - 1))
+            ->map(fn ($i) => $fecha->copy()->addDays($i))
+            ->reject(fn ($dia) => $dia->isSunday())
+            ->map(fn ($dia) => $dia->toDateString())
+            ->values()
+            ->all();
+    }
 
     public function guardarCita(Request $request)
     {
         $request->validate([
-            'bike_id' => 'required|exists:bikes,id',
-            'fecha' => 'required|date|after_or_equal:today',
+            'bike_id' => ['required', Rule::exists('bikes', 'id')->where('user_id', Auth::id())],
+            'fecha' => ['required', Rule::in($this->fechasParaCita())],
             'descripcion_problema' => 'required|string|max:1000',
+        ], [
+            'bike_id.*' => 'Esa bicicleta no está en tu perfil.',
+            'fecha.in' => 'Ese día ya no está disponible. Elige otro de la lista.',
+        ], [
+            'descripcion_problema' => 'descripción del problema',
         ]);
-
-        // 🔹 Determinar la prioridad según el tipo de usuario
-        $user = Auth::user();
-        $prioridad = ($user->role === 'premium') ? 'premium' : 'normal';
-        // 🔸 Cambia "tipo" por el nombre real del campo en tu tabla users (ej: role, nivel, is_premium...)
 
         Appointment::create([
             'bike_id' => $request->bike_id,
-            'user_id' => $user->id,
+            'user_id' => Auth::id(),
             'descripcion_cliente' => $request->descripcion_problema,
             'estado' => 'presupuesto',
-            'prioridad' => $prioridad, // 👈 cambia según el tipo de usuario
+            'prioridad' => Auth::user()->isPremium() ? 'premium' : 'normal',
             'estimacion_reparacion' => 0,
             'calendario' => $request->fecha,
             'fecha_fija' => true,
@@ -191,70 +156,48 @@ class ClienteController extends Controller
 
     public function verPresupuesto($appointment_id)
     {
-        $appointment = Appointment::findOrFail($appointment_id);
+        $appointment = $this->miCita($appointment_id);
 
-        // Seguridad: el cliente solo puede ver sus propias bicis
-        if ($appointment->bike->user_id !== Auth::id()) {
-            abort(403, 'No tienes permiso para ver este presupuesto.');
-        }
-
-        // Obtener los componentes del presupuesto
-        $data = DB::table('appointment_component')
-            ->join('components', 'appointment_component.componente_id', '=', 'components.id')
-            ->where('appointment_component.appointment_id', $appointment->id)
-            ->select(
-                'appointment_component.id',
-                'appointment_component.texto',
-                'appointment_component.total_precio',
-                'appointment_component.descuento',
-                'appointment_component.horas_trabajo',
-                'components.nombre as componente_nombre'
-            )
-            ->get();
-
-        return view('cliente.presupuesto', compact('appointment', 'data'));
+        return view('cliente.presupuesto', [
+            'appointment' => $appointment,
+            'lineas' => $appointment->lineas(),
+            'porResponder' => in_array($appointment->estado, Appointment::SIN_RESPONDER, true),
+        ]);
     }
 
     public function aprobarPresupuesto($appointment_id)
     {
-        $appointment = Appointment::findOrFail($appointment_id);
-
-        // Seguridad: el cliente solo puede aprobar sus propias bicis
-        if ($appointment->bike->user_id !== Auth::id()) {
-            abort(403, 'No tienes permiso para aprobar este presupuesto.');
-        }
-
-        // Cambiar estado a "pendiente" para que entre en la cola del taller
-        $appointment->update([
-            'estado' => 'pendiente',
-        ]);
-
-        return redirect()->route('cliente.perfil')->with('success', '✅ Presupuesto aprobado. Tu bicicleta entrará en reparación próximamente.');
+        return $this->responderPresupuesto($appointment_id, true);
     }
 
-    public function denegarPresupuesto(Request $request, $appointment_id)
+    public function denegarPresupuesto($appointment_id)
     {
-        $appointment = Appointment::findOrFail($appointment_id);
+        return $this->responderPresupuesto($appointment_id, false);
+    }
 
-        // Seguridad: el cliente solo puede denegar sus propias bicis
-        if ($appointment->bike->user_id !== Auth::id()) {
-            abort(403, 'No tienes permiso para denegar este presupuesto.');
+    private function responderPresupuesto($appointment_id, bool $acepta)
+    {
+        $appointment = $this->miCita($appointment_id);
+
+        if ($appointment->lineas()->isEmpty()) {
+            return redirect()->route('cliente.presupuesto', $appointment->id)
+                ->with('error', 'El taller todavía no ha preparado este presupuesto.');
         }
 
-        // Eliminar la cita si se deniega el presupuesto
-        $appointment->delete();
+        // Si ya estaba respondido o en el taller, se queda como está
+        if (!$appointment->responder($acepta)) {
+            return redirect()->route('cliente.perfil')
+                ->with('error', 'Este presupuesto ya estaba respondido. Si quieres cambiar algo, llama al taller.');
+        }
 
-        return redirect()->route('cliente.perfil')->with('success', 'Presupuesto denegado. La cita ha sido cancelada.');
+        return redirect()->route('cliente.perfil')->with('success', $acepta
+            ? '✅ Presupuesto aprobado. Tu bicicleta entrará en reparación próximamente.'
+            : 'Presupuesto rechazado. La cita queda cancelada.');
     }
 
     public function descargarPresupuestoPDF($appointment_id)
     {
-        $appointment = Appointment::findOrFail($appointment_id);
-
-        // Seguridad: el cliente solo puede descargar sus propias bicis
-        if ($appointment->bike->user_id !== Auth::id()) {
-            abort(403, 'No tienes permiso para descargar este presupuesto.');
-        }
+        $this->miCita($appointment_id);
 
         // Obtener los datos igual que en el presupuesto del taller
         $presupuesto = DB::table('appointments')

@@ -1,193 +1,70 @@
 @extends('layouts.app-cliente')
 
 @section('content')
-<div class="w-full mt-4">
+    <h1 class="app-title mb-4">Mis bicicletas</h1>
 
-    {{-- ✅ Mensaje de éxito si la cita se creó correctamente --}}
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show text-center mb-4" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
-        </div>
+    @if ($bikes->isEmpty())
+        <p class="app-panel p-5 text-slate-600">Todavía no tienes bicicletas registradas. Cuando traigas una al taller aparecerá aquí.</p>
     @endif
 
-    <h1 class="text-center mb-5">🚴 Mis Bicicletas</h1>
+    <div class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        @foreach ($bikes as $bike)
+            @php
+                $cita = $bike->cita;
+                $dia = fn ($fecha) => \Carbon\Carbon::parse($fecha)->locale('es')->translatedFormat('l j \d\e F');
+                $fechaCita = $cita?->calendario;
+                $fechaEstimada = $cita?->fecha_asignada ?: $cita?->calendario;
+                // Una reparación terminada hace tiempo ya está recogida: no se anuncia como lista
+                $listaParaRecoger = $cita?->estado === 'completada' && $cita->updated_at?->gt(now()->subDays(15));
+                $tono = match (true) {
+                    $listaParaRecoger => 'border-green-300 bg-green-50 text-green-900',
+                    $cita?->estado === 'presupuesto' && $cita->componentes_count > 0 => 'border-amber-300 bg-amber-50 text-amber-900',
+                    default => 'border-slate-200 bg-slate-50 text-slate-800',
+                };
+            @endphp
+            <article class="app-panel flex flex-col p-5">
+                <h2 class="text-lg font-semibold break-words">{{ trim($bike->marca . ' ' . $bike->nombre) }}</h2>
+                <p class="text-sm text-slate-600">{{ collect([$bike->color, $bike->anio_modelo, $bike->kilometros ? number_format($bike->kilometros, 0, ',', '.') . ' km' : null])->filter()->implode(' · ') }}</p>
 
-    @if($bikes->isEmpty())
-        <div class="alert alert-info text-center">
-            Aún no tienes bicicletas registradas.
-        </div>
-    @else
-        <div class="row justify-content-center">
-            @foreach($bikes as $bike)
-                <div class="col-sm-10 col-md-8 col-lg-6 mb-4 d-flex justify-content-center">
-                    <div class="card h-100 shadow border-0" style="width: 28rem; max-width: 100%;">
-                        <div class="card-body text-center">
-                            <h5 class="card-title text-primary mb-3">{{ $bike->marca }} - {{ $bike->nombre }}</h5>
-                            <p class="card-text mb-1"><strong>Año:</strong> {{ $bike->anio_modelo }}</p>
-                            <p class="card-text mb-1"><strong>Kilómetros:</strong> {{ $bike->kilometros ?? 'N/D' }}</p>
-                            <p class="card-text mb-3"><strong>Color:</strong> {{ $bike->color ?? 'N/D' }}</p>
-
-                            {{-- 📋 Mostrar todas las citas según su estado --}}
-                            @if($bike->appointments->isNotEmpty())
-                                @foreach($bike->appointments as $cita)
-                                    @php
-                                        // 🎨 Definir colores y mensajes según el estado
-                                        $alertClass = 'alert-primary';
-                                        $iconClass = 'bi-clock-history';
-                                        $mensaje = 'Pendiente de revisión o presupuesto en tienda';
-                                        
-                                        switch($cita->estado) {
-                                            case 'presupuesto':
-                                                $alertClass = 'alert-info';
-                                                $iconClass = 'bi-file-earmark-text';
-                                                $mensaje = '📋 Pendiente de revisión o presupuesto en tienda';
-                                                break;
-                                            case 'pendiente':
-                                                $alertClass = 'alert-warning';
-                                                $iconClass = 'bi-hourglass-split';
-                                                $mensaje = '⏳ Presupuesto aceptado - Pendiente de reparación';
-                                                break;
-                                            case 'en proceso':
-                                                $alertClass = 'alert-primary';
-                                                $iconClass = 'bi-tools';
-                                                $mensaje = '🔧 Bicicleta en reparación';
-                                                break;
-                                            case 'completada':
-                                                $alertClass = 'alert-success';
-                                                $iconClass = 'bi-check-circle';
-                                                $mensaje = '✅ Reparación completada - Lista para recoger';
-                                                break;
-                                            case 'denegado':
-                                                $alertClass = 'alert-danger';
-                                                $iconClass = 'bi-x-circle';
-                                                $mensaje = '❌ Presupuesto denegado';
-                                                break;
-                                        }
-                                    @endphp
-                                    
-                                    <div class="alert {{ $alertClass }} py-2 mt-2 mb-0">                        <div class="d-flex align-items-center mb-2">
-                            <i class="bi {{ $iconClass }} me-2"></i>
-                            <strong>{{ $mensaje }}</strong>
-                        </div>
-                        
-                        {{-- Mostrar fecha estimada de reparación --}}
-                        @if($cita->estado === 'en proceso' || $cita->estado === 'pendiente')
-                            @if(!empty($cita->fecha_asignada))
-                                <div class="small">
-                                    📅 Fecha estimada de finalización: <strong>{{ \Carbon\Carbon::parse($cita->fecha_asignada)->locale('es')->translatedFormat('l d \d\e F \d\e Y') }}</strong>
-                                </div>
-                            @elseif(!empty($cita->calendario))
-                                <div class="small">
-                                    📅 Fecha estimada de finalización: <strong>{{ \Carbon\Carbon::parse($cita->calendario)->locale('es')->translatedFormat('l d \d\e F \d\e Y') }}</strong>
-                                </div>
-                            @else
-                                <div class="small text-muted">
-                                    📅 Fecha estimada: Pendiente de asignación por el taller
-                                </div>
-                            @endif
-                        @elseif($cita->estado === 'presupuesto')
-                            @if(!empty($cita->calendario))
-                                <div class="small">
-                                    📅 Fecha de cita solicitada: <strong>{{ \Carbon\Carbon::parse($cita->calendario)->locale('es')->translatedFormat('l d \d\e F \d\e Y') }}</strong>
-                                </div>
-                            @else
-                                <div class="small text-muted">
-                                    📅 Fecha: Pendiente de confirmación
-                                </div>
-                            @endif
+                <div class="my-4 rounded-lg border p-4 {{ $tono }}">
+                    @if (!$cita)
+                        <p>Sin citas todavía.</p>
+                    @elseif ($cita->estado === 'presupuesto' && $cita->componentes_count > 0)
+                        <p class="font-semibold">Tu presupuesto está listo</p>
+                        <p>Míralo y dinos si lo aceptas.</p>
+                        <a href="{{ route('cliente.presupuesto', $cita->id) }}" class="app-act app-act-primary mt-3">Ver presupuesto</a>
+                    @elseif ($cita->estado === 'presupuesto')
+                        <p class="font-semibold">Pendiente de revisión en el taller</p>
+                        <p>{{ $fechaCita ? 'Tráela el ' . $dia($fechaCita) . '.' : 'Te confirmaremos el día.' }}</p>
+                    @elseif ($cita->estado === 'pendiente')
+                        <p class="font-semibold">Presupuesto aceptado, en cola para reparar</p>
+                        <p>{{ $fechaEstimada ? 'Fecha prevista: ' . $dia($fechaEstimada) . '.' : 'El taller todavía no ha puesto fecha.' }}</p>
+                        <a href="{{ route('cliente.reparacion_completa', $cita->id) }}" class="app-act mt-3">Ver reparación</a>
+                    @elseif ($cita->estado === 'completada')
+                        @if ($listaParaRecoger)
+                            <p class="font-semibold">Reparación terminada: ya puedes recogerla</p>
+                            <p>Pásate en nuestro horario habitual.</p>
+                        @else
+                            <p>Última reparación: {{ $cita->updated_at?->format('d/m/Y') ?? 'sin fecha' }}</p>
                         @endif
-                                        
-                                        @if($cita->descripcion_cliente)
-                                            <div class="mt-2 text-start small">
-                                                <strong>Problema:</strong> {{ Str::limit($cita->descripcion_cliente, 80) }}
-                                            </div>
-                                        @endif
-                                        
-                                        {{-- Mostrar botón según el estado --}}
-                                        @if($cita->estado === 'presupuesto')
-                                            <div class="mt-2">
-                                                <a href="{{ route('cliente.presupuesto', $cita->id) }}" class="btn btn-info btn-sm">
-                                                    <i class="bi bi-file-earmark-text"></i> Ver Presupuesto
-                                                </a>
-                                            </div>
-                                        @endif
-                                        
-                                        @if($cita->estado === 'en proceso' || $cita->estado === 'pendiente')
-                                            <div class="mt-2">
-                                                <a href="{{ route('cliente.reparacion_completa', $cita->id) }}" class="btn btn-primary btn-sm">
-                                                    <i class="bi bi-tools"></i> Ver Reparación
-                                                </a>
-                                            </div>
-                                        @endif
-                                        
-                                        {{-- Mensaje especial cuando está completada --}}
-                                        @if($cita->estado === 'completada')
-                                            <div class="mt-2 alert alert-light mb-0 py-1">
-                                                <small><i class="bi bi-info-circle"></i> Puedes pasar a recoger tu bicicleta en nuestro horario habitual</small>
-                                            </div>
-                                        @endif
-                                    </div>
-                                @endforeach
-                            @else
-                                <div class="text-muted small mt-3">No hay citas activas para esta bicicleta.</div>
-                            @endif
-                        </div>
+                        <a href="{{ route('cliente.reparacion_completa', $cita->id) }}" class="app-act mt-3">Ver reparación</a>
+                    @else
+                        <p class="font-semibold">La estamos reparando</p>
+                        <p>{{ $fechaEstimada ? 'Fecha prevista: ' . $dia($fechaEstimada) . '.' : 'Te avisaremos cuando esté lista.' }}</p>
+                        <a href="{{ route('cliente.reparacion_completa', $cita->id) }}" class="app-act mt-3">Ver cómo va</a>
+                    @endif
 
-                        <div class="card-footer bg-white border-0 text-center">
-                            <div class="btn-group-responsive">
-                                <a href="{{ route('cliente.cita', $bike->id) }}" class="btn btn-success btn-sm">
-                                    <i class="bi bi-calendar-check"></i> Pedir cita
-                                </a>
-
-                                <a href="{{ route('cliente.revisiones', $bike->id) }}" class="btn btn-primary btn-sm">
-                                    <i class="bi bi-wrench"></i> Revisiones
-                                </a>
-
-                                <a href="{{ route('cliente.historial', $bike->id) }}" class="btn btn-secondary btn-sm">
-                                    <i class="bi bi-clock-history"></i> Historial
-                                </a>
-                            </div>
-                        </div>
-                    </div>
+                    @if ($cita?->descripcion_cliente && $cita->estado !== 'completada')
+                        <p class="mt-3 text-sm break-words">Nos dijiste: {{ Str::limit($cita->descripcion_cliente, 120) }}</p>
+                    @endif
                 </div>
-            @endforeach
-        </div>
-    @endif
-</div>
 
-<style>
-.btn-group-responsive {
-    display: flex;
-    flex-wrap: nowrap;
-    justify-content: center;
-    align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-}
-.btn-group-responsive .btn {
-    flex: 1 1 0;
-    min-width: 90px;
-    white-space: nowrap;
-    margin-bottom: 0.4rem;
-}
-@media (max-width: 480px) {
-    .btn-group-responsive {
-        flex-wrap: wrap;
-        justify-content: center;
-    }
-    .btn-group-responsive .btn {
-        flex: 0 0 45%;
-    }
-}
-@media (min-width: 768px) {
-    .btn-group-responsive {
-        flex-wrap: nowrap;
-    }
-    .btn-group-responsive .btn {
-        flex: 1;
-        margin-bottom: 0;
-    }
-}
-</style>
+                <div class="mt-auto flex flex-wrap gap-2">
+                    <a href="{{ route('cliente.cita', $bike->id) }}" class="app-act app-act-primary">Pedir cita</a>
+                    <a href="{{ route('cliente.historial', $bike->id) }}" class="app-act">Historial</a>
+                    <a href="{{ route('cliente.revisiones', $bike->id) }}" class="app-act">Revisiones</a>
+                </div>
+            </article>
+        @endforeach
+    </div>
 @endsection

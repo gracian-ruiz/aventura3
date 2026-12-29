@@ -46,16 +46,6 @@
         </p>
     </div>
 
-    @if ($errors->any() || session('error'))
-        <div class="mb-5 rounded-lg border border-red-300 bg-red-50 p-4 text-red-800" role="alert">
-            <p class="font-semibold">No se ha podido guardar {{ $elDocumento }}</p>
-            <ul class="mt-1 list-disc pl-5">
-                @if (session('error'))<li>{{ session('error') }}</li>@endif
-                @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-            </ul>
-        </div>
-    @endif
-
     @if (filled($mensajeCliente))
         <div class="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900">
             <p class="font-semibold">Lo que nos ha contado el cliente</p>
@@ -200,7 +190,7 @@
                 <input type="number" name="horas_trabajo[]" data-campo="minutos" min="0" step="1" inputmode="numeric" class="{{ $campo }}"></label>
         </div>
         <label class="mt-3 block"><span class="{{ $etiqueta }}">Descripción (opcional)</span>
-            <textarea name="textos[]" data-campo="texto" rows="1" class="{{ $campo }} resize-y"></textarea></label>
+            <textarea name="textos[]" data-campo="texto" rows="1" maxlength="255" class="{{ $campo }} resize-y"></textarea></label>
     </div>
 </template>
 

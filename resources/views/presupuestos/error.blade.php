@@ -1,20 +1,9 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Error en la Confirmación</title>
-    @vite(['resources/css/app.css'])
-</head>
-<body class="font-sans antialiased">
+@extends('layouts.publico')
 
-    <div class="min-h-screen px-4 py-8 flex items-center justify-center">
-        <div class="w-full max-w-2xl rounded-xl border border-red-300 bg-red-50 text-center shadow-sm p-8">
-            <h1 class="app-title text-red-700 mb-4">Error en la Confirmación</h1>
-            <p class="text-red-800 text-lg">{{ $mensaje }}</p>
-            <p class="text-red-700 mt-2">Llamanos o envia un WhatsApp a este numero 699 99 99 99</p>
-        </div>
-    </div>
+@section('titulo', 'Enlace no válido')
 
-</body>
-</html>
+@section('content')
+    <h1 class="app-title text-red-700">No podemos abrir el presupuesto</h1>
+    <p class="mt-2 text-slate-700">{{ $mensaje }}</p>
+    <p class="mt-4 text-slate-600">Comprueba que has abierto el enlace completo o llámanos al @include('partials.telefono') y te lo volvemos a enviar.</p>
+@endsection

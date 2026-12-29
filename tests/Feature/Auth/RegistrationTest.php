@@ -22,11 +22,13 @@ class RegistrationTest extends TestCase
         $response = $this->post('/register', [
             'name' => 'Test User',
             'email' => 'test@example.com',
+            'telefono' => '600111222',
             'password' => 'password',
             'password_confirmation' => 'password',
         ]);
 
         $this->assertAuthenticated();
+        $this->assertDatabaseHas('users', ['email' => 'test@example.com', 'telefono' => '600111222', 'role' => 'user']);
         $response->assertRedirect(RouteServiceProvider::HOME);
     }
 }

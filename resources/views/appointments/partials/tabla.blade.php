@@ -1,5 +1,5 @@
 {{-- Listado de órdenes, común a las dos zonas. Recibe $zona ('appointments' | 'mecanico'). --}}
-    <div class="app-list-wrap mt-6">
+    <div class="app-list-wrap">
         <table class="app-list app-list-strong">
             <thead>
                 <tr>
@@ -16,8 +16,8 @@
                 @forelse ($appointments as $appointment)
                     <tr @class(['app-row-danger' => filled($appointment->descripcion_problema), 'app-row-warning' => blank($appointment->descripcion_problema) && $appointment->estado === 'en proceso'])>
                         <td data-label="Bicicleta">
-                            <span class="app-list-main">{{ trim($appointment->bike->marca . ' ' . $appointment->bike->nombre . ' ' . $appointment->bike->color) }}</span>
-                            <span class="app-list-sub">{{ $appointment->bike->user->name ?? 'Sin cliente' }}@if (filled($appointment->idprograma)) · ID {{ $appointment->idprograma }}@endif</span>
+                            <span class="app-list-main">{{ trim("{$appointment->bike?->marca} {$appointment->bike?->nombre} {$appointment->bike?->color}") ?: 'Sin bicicleta' }}</span>
+                            <span class="app-list-sub">{{ $appointment->bike?->user?->name ?? 'Sin cliente' }}@if (filled($appointment->idprograma)) · ID {{ $appointment->idprograma }}@endif</span>
                         </td>
                         <td data-label="Trabajos">
                             <span class="app-list-text">{{ $appointment->componentes->pluck('nombre')->join(', ') ?: 'Sin trabajos' }}</span>
@@ -45,7 +45,7 @@
                                 {{ $appointment->usuarios_asignados->pluck('name')->join(', ') ?: 'Sin asignar' }}
                             @else
                                 <span class="block whitespace-nowrap">{{ $appointment->fecha_asignada ? \Carbon\Carbon::parse($appointment->fecha_asignada)->format('d/m/Y') : 'Pendiente' }}</span>
-                                <span class="app-list-sub whitespace-nowrap">Creada el {{ \Carbon\Carbon::parse($appointment->created_at)->addHour()->format('d/m/Y') }}</span>
+                                <span class="app-list-sub whitespace-nowrap">Creada el {{ \Carbon\Carbon::parse($appointment->created_at)->format('d/m/Y') }}</span>
                             @endif
                         </td>
                         <td data-label="Acciones" class="app-list-actions">
@@ -68,12 +68,12 @@
                                 @if ($zona === 'mecanico')
                                     <a href="{{ route('mecanico.show', array_merge(['appointment' => $appointment->id, 'return_url' => $returnUrl], $indexContext)) }}" class="app-act">Ver</a>
                                 @else
-                                    <button type="button" class="app-act" popovertarget="orden-{{ $appointment->id }}" aria-label="Más acciones de la orden de {{ $appointment->bike->nombre }}">Más</button>
+                                    <button type="button" class="app-act" popovertarget="orden-{{ $appointment->id }}" aria-label="Más acciones de la orden {{ $appointment->id }}">Más</button>
                                     <div popover id="orden-{{ $appointment->id }}" class="app-row-menu">
                                         <a href="{{ route('appointments.show', array_merge(['appointment' => $appointment->id, 'return_url' => $returnUrl], $indexContext)) }}" class="app-row-menu-item">Ver</a>
                                         <a href="{{ route('appointments.edit', array_merge(['appointment' => $appointment->id, 'return_url' => $returnUrl], $indexContext)) }}" class="app-row-menu-item">Editar</a>
                                         @if (Auth::user()->isAdmin())
-                                            <form action="{{ route('appointments.destroy', $appointment->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar esta cita?')">
+                                            <form action="{{ route('appointments.destroy', $appointment->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar esta orden?')">
                                                 @csrf
                                                 @method('DELETE')
                                                 <input type="hidden" name="return_page" value="{{ request('page') }}">

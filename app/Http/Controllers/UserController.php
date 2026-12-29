@@ -27,15 +27,8 @@ class UserController extends Controller
     {
         $search = $request->input('search');
     
-        $users = User::with('bikes')
-            ->when($search, function ($query) use ($search) {
-                return $query->where(function ($q) use ($search) {
-                    $q->where('name', 'LIKE', "%{$search}%")
-                      ->orWhere('email', 'LIKE', "%{$search}%")
-                      ->orWhere('telefono', 'LIKE', "%{$search}%"); // <-- Nuevo filtro por teléfono
-                });
-            })
-            ->paginate(10);
+        // Los últimos primero: así el que se acaba de crear sale arriba
+        $users = User::with('bikes')->buscar($search)->latest('id')->paginate(10);
     
         return view('users.index', compact('users', 'search'));
     }
@@ -48,20 +41,24 @@ class UserController extends Controller
     public function store(UserRequest $request)
     {
         try {
-            User::create([
+            $user = User::create([
                 'name' => $request->name,
                 'email' => $request->email,
                 'telefono' => $request->telefono,
                 'dni' => $request->dni,
-                'password' => Hash::make($request->password),
+                // Sin contraseña, el cliente no puede entrar hasta que cree la suya
+                'password' => Hash::make($request->password ?: Str::random(40)),
                 'role' => $request->role,
             ]);
-    
-            return redirect()->route('users.index')->with('success', 'Usuario creado correctamente.');
         } catch (\Exception $e) {
-            return back()->withErrors(['error' => 'Hubo un problema al crear el usuario: ' . $e->getMessage()])
-                         ->withInput();
+            Log::error('Error al crear usuario', ['error' => $e->getMessage()]);
+            return back()->withErrors(['error' => 'Hubo un problema al crear el usuario.'])->withInput();
         }
+
+        // Lo siguiente con un cliente nuevo es casi siempre añadir su bici
+        return $user->esPersonal()
+            ? redirect()->route('users.index')->with('success', 'Usuario creado correctamente.')
+            : redirect()->route('users.bikes', $user)->with('success', 'Usuario creado. Ahora puedes añadir su bicicleta.');
     }
     
     /** Las cuentas del personal solo las gestiona un administrador */
@@ -87,7 +84,8 @@ class UserController extends Controller
                 'email' => $request->email,
                 'telefono' => $request->telefono,
                 'dni' => $request->dni,
-                'role' => auth()->user()->isAdmin() ? $request->role : $user->role,
+                // Nadie se cambia su propio rol: un administrador podría quedarse sin acceso
+                'role' => auth()->user()->isAdmin() && $user->isNot(auth()->user()) ? $request->role : $user->role,
             ]);
 
             // La contraseña solo cambia si se ha escrito una nueva
@@ -107,6 +105,16 @@ class UserController extends Controller
 
     public function destroy(User $user)
     {
+        if ($user->is(auth()->user())) {
+            return back()->with('error', 'No puedes eliminar tu propia cuenta.');
+        }
+
+        // Sin cliente ni bici, sus órdenes abiertas dejarían de poder verse
+        if ($abiertos = $user->trabajosAbiertos()->count()) {
+            return back()->with('error', "No se puede eliminar a {$user->name}: tiene "
+                . ($abiertos === 1 ? '1 presupuesto u orden sin terminar.' : "$abiertos presupuestos u órdenes sin terminar."));
+        }
+
         try {
             $user->delete();
         } catch (\Exception $e) {
@@ -122,7 +130,7 @@ class UserController extends Controller
      */
     public function userBikes(User $user)
     {
-        $bikes = $user->bikes()->paginate(10);
+        $bikes = $user->bikes()->latest('id')->paginate(10);
         return view('users.bikes', compact('user', 'bikes'));
     }
 
@@ -131,22 +139,9 @@ class UserController extends Controller
      */
     public function storeBike(Request $request, User $user)
     {
-        $request->validate([
-            'nombre' => 'required|string|max:255',
-            'marca' => 'required|string|max:255',
-            'anio_modelo' => 'required|integer|min:1900|max:' . date('Y'),
-            'kilometros' => 'nullable|integer|min:0',
-            'color' => 'nullable|string|max:100',
-        ]);
+        $datos = $request->validate(Bike::reglas());
 
-        Bike::create([
-            'user_id' => $user->id,
-            'nombre' => $request->nombre,
-            'marca' => $request->marca,
-            'anio_modelo' => $request->anio_modelo,
-            'kilometros' => $request->kilometros,
-            'color' => $request->color,
-        ]);
+        $user->bikes()->create(['kilometros' => $request->kilometros ?? 0] + $datos);
 
         return redirect()->route('users.bikes', $user->id)
             ->with('success', '🚴‍♂️ Bicicleta añadida correctamente.');

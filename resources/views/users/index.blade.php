@@ -1,45 +1,15 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="w-full mt-8">
-    <h1 class="app-title text-center mb-4">Gestión de Usuarios</h1>
-    
-    <!-- Formulario de Búsqueda -->
-    <div class="app-toolbar">
-        <form method="GET" action="{{ route('users.index') }}" class="mb-2">
-            <div class="app-search-row">
-                <input type="search" name="search" aria-label="Buscar" value="{{ request('search') }}" 
-                    placeholder="Buscar usuario por nombre o email..."
-                    class="app-search-input sm:flex-1">
+<div class="w-full">
+    <x-cabecera titulo="Gestión de Usuarios" :buscar="route('users.index')" :lista="$users" :nombres="['usuario', 'usuarios']"
+        ayuda="Buscar por nombre, teléfono, correo o DNI…">
+        <x-slot:acciones>
+            <a href="{{ route('users.create') }}" class="app-btn app-btn-success">+ Nuevo Usuario</a>
+        </x-slot:acciones>
+    </x-cabecera>
 
-                <button type="submit" class="app-btn app-btn-primary">
-                    Buscar
-                </button>
-            </div>
-        </form>
-        <div class="text-sm text-slate-600">
-            Mostrando {{ $users->count() }} de {{ $users->total() }} usuarios
-        </div>
-    </div>
-
-    <!-- Botón para Añadir Nuevo Usuario (Solo Admins) -->
-    @if(in_array(Auth::user()->role, ['admin', 'taller', 'mecanico'], true))
-        <div class="flex justify-end">
-            <a href="{{ route('users.create') }}" 
-               class="px-4 py-2 bg-green-500 text-white rounded-md shadow-md hover:bg-green-600 transition duration-200">
-                + Nuevo Usuario
-            </a>
-        </div>
-    @endif
-
-    @if (session('success'))
-        <div class="mt-4 p-3 bg-green-100 border border-green-400 text-green-700 rounded">
-            {{ session('success') }}
-        </div>
-    @endif
-
-    <!-- Tabla de Usuarios -->
-    <div class="app-list-wrap mt-6">
+    <div class="app-list-wrap">
         <table class="app-list">
             <thead>
                 <tr>
@@ -75,8 +45,8 @@
                                     @if (Auth::user()->isAdmin() || !$user->esPersonal())
                                         <a href="{{ route('users.edit', $user->id) }}" class="app-act">Editar</a>
                                     @endif
-                                    @if (Auth::user()->isAdmin())
-                                        <form action="{{ route('users.destroy', $user->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar este usuario?')">
+                                    @if (Auth::user()->isAdmin() && $user->isNot(Auth::user()))
+                                        <form action="{{ route('users.destroy', $user->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar este usuario? Se borran también sus bicicletas y sus revisiones.')">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="app-act app-act-danger">Eliminar</button>

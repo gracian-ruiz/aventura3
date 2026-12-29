@@ -1,47 +1,21 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="w-full mt-8">
-    <h1 class="text-2xl font-bold text-center mb-4">
-        {{ isset($bike) ? "Revisiones de {$bike->nombre}" : "Todas las Revisiones" }}
-    </h1>
+<div class="w-full">
+    <x-cabecera :titulo="isset($bike) ? 'Revisiones de ' . $bike->nombre : 'Todas las Revisiones'" :lista="$revisions" :nombres="['revisión', 'revisiones']"
+        :buscar="isset($bike) ? route('bikes.revisions.index', $bike) : route('revisions.index')" :conservar="['from' => request('from')]"
+        ayuda="Buscar por componente, descripción, bicicleta o cliente…">
+        @isset($bike)
+            <x-slot:acciones>
+                @if (request('from') === 'user_bikes' && $bike->user_id)
+                    <a href="{{ route('users.bikes', $bike->user_id) }}" class="app-act">← Volver a Bicicletas</a>
+                @endif
+                <a href="{{ route('bikes.revisions.create', ['bike' => $bike->id, 'from' => request('from')]) }}" class="app-btn app-btn-success">+ Nueva Revisión</a>
+            </x-slot:acciones>
+        @endisset
+    </x-cabecera>
 
-    <!-- Formulario de Búsqueda -->
-    <form method="GET" action="{{ isset($bike) ? route('bikes.revisions.index', $bike->id) : route('revisions.index') }}" class="mb-4">
-        <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
-            <input type="search" name="search" aria-label="Buscar" value="{{ request('search') }}" 
-                placeholder="Buscar revisión por descripción..."
-                class="border px-4 py-2 rounded-md w-full sm:flex-1">
-            <button type="submit" class="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600">
-                Buscar
-            </button>
-        </div>
-    </form>
-
-    <!-- Mensajes de éxito -->
-    @if (session('success'))
-        <div class="mt-4 p-3 bg-green-100 border border-green-400 text-green-700 rounded">
-            {{ session('success') }}
-        </div>
-    @endif
-
-    @if (isset($bike))
-        <div class="flex justify-end gap-2 mb-4">
-            <!-- Botón Volver (visible si se accede desde user_bikes) -->
-            @if (request('from') === 'user_bikes' && $bike->user_id)
-                <a href="{{ route('users.bikes', $bike->user_id) }}" 
-                   class="px-4 py-2 bg-gray-500 text-white rounded-md hover:bg-gray-600">
-                    ← Volver a Bicicletas
-                </a>
-            @endif
-            
-            <!-- Botón Nueva Revisión -->
-            <a href="{{ route('bikes.revisions.create', ['bike' => $bike->id, 'from' => request('from')]) }}" 
-               class="px-4 py-2 bg-green-500 text-white rounded-md hover:bg-green-600">+ Nueva Revisión</a>
-        </div>
-    @endif
-
-    <div class="app-list-wrap mt-6">
+    <div class="app-list-wrap">
         <table class="app-list">
             <thead>
                 <tr>
@@ -61,7 +35,8 @@
                             {{ $revision->id }}
                         </td>
                         <td data-label="Bicicleta">
-                            <span class="app-list-main">{{ $revision->bike->nombre ?? '—' }}</span>
+                            <span class="app-list-main">{{ trim("{$revision->bike?->marca} {$revision->bike?->nombre}") ?: '—' }}</span>
+                            @unless (isset($bike))<span class="app-list-sub">{{ $revision->bike?->user?->name }}</span>@endunless
                         </td>
                         <td data-label="Componente">
                             {{ $revision->componente->nombre ?? '—' }}
@@ -102,7 +77,7 @@
 
     <!-- Paginación -->
     <div class="mt-6">
-        {{ $revisions->appends(['search' => request('search')])->links() }}
+        {{ $revisions->appends(request()->only(['search', 'from']))->links() }}
     </div>
 </div>
 @endsection

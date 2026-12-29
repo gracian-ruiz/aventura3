@@ -3,22 +3,28 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use App\Models\Presupuesto;
+use App\Http\Controllers\Concerns\LeeTrabajos;
 use App\Models\User;
 use App\Models\Component;
-use App\Models\AppointmentComponent;
 use App\Models\Bike;
 use App\Models\WhatsAppMessage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use App\Models\Appointment;
-use Carbon\Carbon;
-
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class PresupuestoController extends Controller
 {
+    use LeeTrabajos;
+
+    /** Los que salen en el listado: sin responder o rechazados. Aprobados pasan a Órdenes */
+    private const EN_LISTADO = ['presupuesto', 'vacia', 'denegado'];
+
+    private const YA_NO_ESTA = 'Este presupuesto ya no está en la lista: se ha aprobado o eliminado antes.';
+
     private function buildIndexContextFromRequest(Request $request): array
     {
         $context = [
@@ -46,17 +52,12 @@ public function index(Request $request)
             'bikes.marca as bike_marca',
             'users.name as user_nombre',
             'users.role as user_role',
-            'users.telefono as user_telefono'
+            'users.telefono as user_telefono',
+            'users.email as user_email'
         )
-        ->whereIn('appointments.estado', ['presupuesto', 'denegado', 'vacia'])
-        ->when($search, function ($query, $search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('users.name', 'like', "%{$search}%")
-                    ->orWhere('bikes.nombre', 'like', "%{$search}%")
-                    ->orWhere('bikes.marca', 'like', "%{$search}%")
-                    ->orWhere('appointments.idprograma', 'like', "%{$search}%");
-            });
-        })
+        ->whereIn('appointments.estado', self::EN_LISTADO)
+        // El mismo buscador que en Órdenes: cliente, teléfono, bici, trabajo o ID del programa
+        ->when($search, fn ($query) => $query->whereIn('appointments.id', Appointment::buscar($search)->select('id')))
         // 🔹 Filtro por origen (web/tienda)
         ->when($filtroOrigen === 'web', function ($query) {
             $query->where('appointments.web', 1);
@@ -84,7 +85,9 @@ public function index(Request $request)
             'prioridad' => $filtroPrioridad
         ]);
 
-    return view('presupuestos.index', compact('presupuestos', 'search', 'filtroOrigen', 'filtroPrioridad'));
+    $noEntregados = WhatsAppMessage::noEntregados($presupuestos->pluck('id'));
+
+    return view('presupuestos.index', compact('presupuestos', 'search', 'filtroOrigen', 'filtroPrioridad', 'noEntregados'));
 }
 
 
@@ -94,8 +97,7 @@ public function index(Request $request)
         $bikes = Bike::where('user_id', $userId)->get();
         $components = Component::all();
 
-        // Obtener usuarios con rol 'admin' o 'taller'
-        $talleristas = User::whereIn('role', ['admin', 'taller'])->get();
+        $talleristas = User::personal()->orderBy('name')->get();
 
         return view('presupuestos.create', compact('user', 'bikes', 'components', 'talleristas'));
     }
@@ -104,124 +106,44 @@ public function index(Request $request)
 
     public function store(Request $request)
     {
-        $hasPrecioMaterial = Schema::hasColumn('appointment_component', 'precio_material');
+        $campos = ['mano' => 'precios', 'material' => 'precio_materiales', 'descuento' => 'descuentos'];
 
-        $request->validate([
-            'bike_id' => 'required|exists:bikes,id',
-            'componentes' => 'nullable|array',
-            'horas_trabajo' => 'nullable|array',
-            'precios' => 'nullable|array',
-            'precio_materiales' => 'nullable|array',
-            'textos' => 'nullable|array',
-            'descuentos' => 'nullable|array',
+        $request->validate(
+            ['bike_id' => 'required|exists:bikes,id'] + $this->reglasTrabajos($campos),
+            [],
+            $this->nombresTrabajos($campos)
+        );
 
-            'horas_trabajo.*' => 'nullable|integer|min:0',
-            'precios.*' => 'nullable|numeric|min:0',
-            'precio_materiales.*' => 'nullable|numeric|min:0',
-            'idprograma*' => 'nullable',
-            'descuentos.*' => 'nullable|numeric|min:0|max:100',
-            'asignacion_taller' => 'nullable|array',
-            'asignacion_taller.*' => 'exists:users,id',
-        ]);
-
-        $bikeId = $request->bike_id;
-        $componentes = $request->componentes ?? [];
-        $horasTrabajo = $request->horas_trabajo ?? [];
-        $precios = $request->precios ?? [];
-        $precioMateriales = $request->precio_materiales ?? [];
-        $textos = $request->textos ?? [];
-        $descuentos = $request->descuentos ?? [];
-
-        if (
-            count($componentes) > 0 &&
-            (count($componentes) !== count($horasTrabajo) ||
-                count($componentes) !== count($precios) ||
-                count($componentes) !== count($precioMateriales) ||
-                count($componentes) !== count($textos))
-        ) {
-            return redirect()->back()->withErrors(['error' => 'Los datos de los componentes no coinciden.']);
-        }
-
-        $bike = Bike::find($bikeId);
-        if (!$bike) {
-            return redirect()->back()->withErrors(['error' => 'Bicicleta no encontrada.']);
-        }
-
-        // 🔒 SEGURIDAD: Token criptográficamente seguro (64 caracteres aleatorios)
-        $tokenPresupuesto = \Illuminate\Support\Str::random(64);
+        $trabajos = $this->leerTrabajos($request, $campos);
 
         try {
-            $presupuesto = Appointment::create([
-                'bike_id' => $bikeId,
-                'horas_total' => 0,
-                'precio_total' => 0,
-                'user_id' => $bike->user_id,
-                'token_presupuesto' => $tokenPresupuesto,
-                'mensaje_enviado' => false,
-                'prioridad' => $request->prioridad,
-                'estimacion_reparacion' => '',
-                'estado' => count($componentes) > 0 ? 'presupuesto' : 'vacía',
-                'descuento' => 0,
-                'asignacion_taller' => $request->asignacion_taller ?? [],
-                'idprograma' => $request->idprograma,
-                'calendario' => $request->calendario,
-            ]);
-
-            $totalHoras = 0;
-            $totalPrecio = 0;
-            $totalDescuento = 0;
-
-            if (count($componentes) > 0) {
-                foreach ($componentes as $index => $componenteId) {
-                    $horas = (int) $horasTrabajo[$index];
-                    $precioManoObra = (float) $precios[$index];
-                    $precioMaterial = (float) ($precioMateriales[$index] ?? 0);
-                    $texto = $textos[$index] ?? '';
-                    $descuentoPorcentaje = isset($descuentos[$index]) ? (float) $descuentos[$index] : 0;
-                    $descuentoPorcentaje = max(0, min(100, $descuentoPorcentaje));
-                    $precioBruto = $precioManoObra + $precioMaterial;
-                    $descuentoAplicado = round($precioBruto * ($descuentoPorcentaje / 100), 2);
-
-                    $itemData = [
-                        'appointment_id' => $presupuesto->id,
-                        'componente_id' => $componenteId,
-                        'horas_trabajo' => $horas,
-                        'total_precio' => $precioManoObra,
-                        'texto' => $texto,
-                        'descuento' => $descuentoPorcentaje,
-                    ];
-
-                    if ($hasPrecioMaterial) {
-                        $itemData['precio_material'] = $precioMaterial;
-                    }
-
-                    AppointmentComponent::create($itemData);
-
-                    $totalHoras += $horas;
-                    $totalPrecio += max($precioBruto - $descuentoAplicado, 0);
-                    $totalDescuento += $descuentoAplicado;
-                }
-
-                $presupuesto->update([
-                    'horas_total' => $totalHoras,
-                    'tiempo_reparacion' => $totalHoras,
-                    'precio_total' => round($totalPrecio, 2),
-                    'descuento' => $totalDescuento,
+            $presupuesto = DB::transaction(function () use ($request, $trabajos) {
+                $presupuesto = Appointment::create([
+                    'bike_id' => $request->bike_id,
+                    'user_id' => Bike::findOrFail($request->bike_id)->user_id,
+                    'token_presupuesto' => Str::random(64),
+                    'prioridad' => $request->prioridad ?: 'normal',
+                    'estimacion_reparacion' => '',
+                    'estado' => $trabajos ? 'presupuesto' : 'vacia',
+                    'asignacion_taller' => $request->asignacion_taller ?? [],
+                    'idprograma' => $request->idprograma,
+                    'calendario' => $request->calendario,
                 ]);
-            }
+                $presupuesto->guardarTrabajos($trabajos);
 
-            return redirect()->route('presupuestos.factura', ['id' => $presupuesto->id])
-                ->with('success', 'Presupuesto guardado correctamente.');
+                return $presupuesto;
+            });
         } catch (\Exception $e) {
             Log::error('[PresupuestoController] Error al crear presupuesto', [
-                'bike_id' => $bikeId,
+                'bike_id' => $request->bike_id,
                 'error' => $e->getMessage(),
             ]);
             return redirect()->back()->withInput()->with('error', 'Error al guardar el presupuesto. Inténtalo de nuevo.');
         }
+
+        return redirect()->route('presupuestos.factura', ['id' => $presupuesto->id])
+            ->with('success', 'Presupuesto guardado correctamente.');
     }
-
-
 
     public function factura(Request $request, $id)
     {
@@ -272,88 +194,14 @@ public function index(Request $request)
 
         $indexContext = $this->buildIndexContextFromRequest($request);
 
-        $normalizedPhone = preg_replace('/\D+/', '', (string) ($presupuesto->usuario_telefono ?? '')) ?? '';
-        if (strlen($normalizedPhone) === 9) {
-            $normalizedPhone = '34' . $normalizedPhone;
-        }
-        if (str_starts_with($normalizedPhone, '0034')) {
-            $normalizedPhone = '34' . substr($normalizedPhone, 4);
-        }
+        $normalizedPhone = WhatsAppInboxController::normalizePhone((string) $presupuesto->usuario_telefono);
+        $embeddedMessages = $normalizedPhone === '' ? collect() : WhatsAppMessage::conversacion($normalizedPhone)->get();
+        $conversationWindow = WhatsAppMessage::ventana($normalizedPhone);
+        $noEntregado = WhatsAppMessage::noEntregados([$presupuesto->id])->isNotEmpty();
+        $enListado = in_array($presupuesto->estado, self::EN_LISTADO, true);
 
-        $embeddedMessages = collect();
-        if ($normalizedPhone !== '' && Schema::hasTable('whatsapp_messages')) {
-            $last9 = substr($normalizedPhone, -9);
-
-            $embeddedMessages = WhatsAppMessage::query()
-                ->where(function ($query) use ($normalizedPhone, $last9) {
-                    $query->where('from_phone', $normalizedPhone)
-                        ->orWhere('to_phone', $normalizedPhone)
-                        ->orWhereRaw('RIGHT(COALESCE(from_phone, ""), 9) = ?', [$last9])
-                        ->orWhereRaw('RIGHT(COALESCE(to_phone, ""), 9) = ?', [$last9]);
-                })
-                ->orderByRaw('COALESCE(received_at, sent_at, created_at) desc')
-                ->orderBy('id', 'desc')
-                ->get();
-        }
-
-        $conversationWindow = $this->resolveConversationWindow($normalizedPhone);
-
-        return view('presupuestos.factura', compact('presupuesto', 'items', 'iva', 'mensaje', 'indexContext', 'normalizedPhone', 'embeddedMessages', 'conversationWindow'));
+        return view('presupuestos.factura', compact('presupuesto', 'items', 'iva', 'mensaje', 'indexContext', 'normalizedPhone', 'embeddedMessages', 'conversationWindow', 'noEntregado', 'enListado'));
     }
-
-    private function resolveConversationWindow(string $normalizedPhone): array
-    {
-        if ($normalizedPhone === '') {
-            return [
-                'is_open' => false,
-                'reason' => 'no_phone',
-                'last_inbound_at' => null,
-                'expires_at' => null,
-                'seconds_remaining' => 0,
-            ];
-        }
-
-        $last9 = substr($normalizedPhone, -9);
-
-        $lastInbound = WhatsAppMessage::query()
-            ->where('direction', 'inbound')
-            ->where(function ($query) use ($normalizedPhone, $last9) {
-                $query->where('from_phone', $normalizedPhone)
-                    ->orWhereRaw('RIGHT(COALESCE(from_phone, ""), 9) = ?', [$last9]);
-            })
-            ->orderByRaw('COALESCE(received_at, created_at) desc')
-            ->orderBy('id', 'desc')
-            ->first();
-
-        if (!$lastInbound) {
-            return [
-                'is_open' => false,
-                'reason' => 'no_inbound',
-                'last_inbound_at' => null,
-                'expires_at' => null,
-                'seconds_remaining' => 0,
-            ];
-        }
-
-        $lastInboundAt = $lastInbound->received_at ?? $lastInbound->created_at;
-        if (!$lastInboundAt instanceof Carbon) {
-            $lastInboundAt = Carbon::parse((string) $lastInboundAt);
-        }
-
-        $expiresAt = $lastInboundAt->copy()->addDay();
-        $now = now();
-        $isOpen = $now->lt($expiresAt);
-
-        return [
-            'is_open' => $isOpen,
-            'reason' => $isOpen ? 'open' : 'expired',
-            'last_inbound_at' => $lastInboundAt,
-            'expires_at' => $expiresAt,
-            'seconds_remaining' => max(0, $now->diffInSeconds($expiresAt, false)),
-        ];
-    }
-
-
 
     public function descargarPDF($presupuestoId)
     {
@@ -388,6 +236,8 @@ public function index(Request $request)
                 ->update(['presupuesto_enviado' => true]);
 
             return $pdf->download($nombreArchivo);
+        } catch (HttpException $e) {
+            throw $e;
         } catch (\Exception $e) {
             Log::error('[PresupuestoController] Error en descargarPDF', [
                 'presupuesto_id' => $presupuestoId,
@@ -401,6 +251,9 @@ public function index(Request $request)
     {
         $token = (string) $request->query('token', '');
 
+        // Sin código no se abre: las citas pedidas por la web no lo tienen
+        abort_if($token === '', 403, 'Este enlace no es válido o el presupuesto ya no existe.');
+
         try {
             $presupuesto = DB::table('appointments')
                 ->join('bikes', 'appointments.bike_id', '=', 'bikes.id')
@@ -413,10 +266,9 @@ public function index(Request $request)
             if (!$presupuesto) {
                 Log::warning('[PresupuestoController] PDF publico no autorizado', [
                     'presupuesto_id' => $presupuestoId,
-                    'token_present' => $token !== '',
                 ]);
 
-                abort(403, 'Token inválido o presupuesto no encontrado');
+                abort(403, 'Este enlace no es válido o el presupuesto ya no existe.');
             }
 
             $items = DB::table('appointment_component')
@@ -445,6 +297,8 @@ public function index(Request $request)
                 'Pragma' => 'no-cache',
                 'Expires' => '0',
             ]);
+        } catch (HttpException $e) {
+            throw $e;
         } catch (\Exception $e) {
             Log::error('[PresupuestoController] Error en descargarPDFPublico', [
                 'presupuesto_id' => $presupuestoId,
@@ -494,14 +348,7 @@ public function index(Request $request)
 
         $presupuesto_items = $presupuestoItemsQuery->get();
 
-        $usuariosTaller = DB::table('users')
-            ->whereIn('role', ['admin', 'taller'])
-            ->select('id', 'name')
-            ->get();
-
-
-
-
+        $usuariosTaller = User::personal()->orderBy('name')->get(['id', 'name']);
 
         // Bicicletas del cliente y componentes disponibles
         $bikes = DB::table('bikes')->where('user_id', $presupuesto->cliente_id ?? $presupuesto->user_id)->get();
@@ -514,295 +361,168 @@ public function index(Request $request)
 
     public function update(Request $request, $id)
     {
-        $hasPrecioMaterial = Schema::hasColumn('appointment_component', 'precio_material');
+        $presupuesto = Appointment::findOrFail($id);
+        $campos = ['mano' => 'precio', 'material' => 'precio_material', 'descuento' => 'descuento'];
 
-        $request->validate([
-            'bike_id' => 'required|exists:bikes,id',
-            'componentes' => 'nullable|array',
-            'horas_trabajo' => 'nullable|array',
-            'precio' => 'nullable|array',
-            'precio_material' => 'nullable|array',
-            'textos' => 'nullable|array',
-            'descuento' => 'nullable|array',
-            'descuento.*' => 'nullable|numeric|min:0|max:100',
-            'asignacion_taller' => 'nullable|array',
-            'asignacion_taller.*' => 'exists:users,id',
-            'prioridad' => 'nullable|string',
-            'idprograma' => 'nullable|string',
-        ]);
+        $request->validate(
+            ['bike_id' => 'required|exists:bikes,id'] + $this->reglasTrabajos($campos),
+            [],
+            $this->nombresTrabajos($campos)
+        );
 
-        DB::beginTransaction();
-        try {
-            // Siempre actualizar campos generales
-            DB::table('appointments')
-                ->where('id', $id)
-                ->update([
-                    'bike_id' => $request->bike_id,
-                    'prioridad' => $request->prioridad,
-                    'asignacion_taller' => json_encode($request->asignacion_taller ?? []),
-                    'updated_at' => now(),
-                ]);
+        $trabajos = $this->leerTrabajos($request, $campos);
+        $aprobado = !in_array($presupuesto->estado, self::EN_LISTADO, true);
 
-            // Sincronizar los trabajos (también si se han quitado todos)
-            $componentesActuales = DB::table('appointment_component')
-                ->where('appointment_id', $id)
-                ->pluck('id', 'componente_id')
-                ->toArray();
-
-            $totalPresupuesto = 0;
-            $totalDescuento = 0;
-            $totalHoras = 0;
-
-            foreach ($request->input('componentes', []) as $index => $componente_id) {
-                $horas_trabajo = (int) $request->horas_trabajo[$index];
-                $precio_mano_obra = (float) $request->precio[$index];
-                $precio_material = (float) ($request->precio_material[$index] ?? 0);
-                $descuentoPorcentaje = (float) ($request->descuento[$index] ?? 0);
-                $descuentoPorcentaje = max(0, min(100, $descuentoPorcentaje));
-                $precio_bruto = $precio_mano_obra + $precio_material;
-                $descuentoAplicado = round($precio_bruto * ($descuentoPorcentaje / 100), 2);
-
-                $totalPresupuesto += max($precio_bruto - $descuentoAplicado, 0);
-                $totalDescuento += $descuentoAplicado;
-                $totalHoras += $horas_trabajo;
-
-                $datosItem = [
-                    'appointment_id' => $id,
-                    'horas_trabajo' => $horas_trabajo,
-                    'total_precio' => $precio_mano_obra,
-                    'descuento' => $descuentoPorcentaje,
-                    'texto' => $request->textos[$index] ?? '',
-                    'updated_at' => now(),
-                ];
-
-                if ($hasPrecioMaterial) {
-                    $datosItem['precio_material'] = $precio_material;
-                }
-
-                if (isset($componentesActuales[$componente_id])) {
-                    DB::table('appointment_component')
-                        ->where('id', $componentesActuales[$componente_id])
-                        ->update($datosItem);
-                    unset($componentesActuales[$componente_id]);
-                } else {
-                    $datosItem['componente_id'] = $componente_id;
-                    $datosItem['created_at'] = now();
-                    DB::table('appointment_component')->insert($datosItem);
-                }
-            }
-
-            // Eliminar componentes que ya no están
-            if (!empty($componentesActuales)) {
-                DB::table('appointment_component')
-                    ->whereIn('id', $componentesActuales)
-                    ->delete();
-            }
-
-            // Actualizar totales
-            DB::table('appointments')
-                ->where('id', $id)
-                ->update([
-                    'horas_total' => $totalHoras,
-                    'tiempo_reparacion' => $totalHoras,
-                    'precio_total' => $totalPresupuesto,
-                    'descuento' => $totalDescuento,
-                    'idprograma' => $request->idprograma,
-                    'calendario' => $request->calendario
-                ]);
-
-            DB::commit();
-
+        // Mientras se editaba se ha podido aprobar, e incluso terminar
+        if ($presupuesto->estado === 'completada') {
             return redirect()->route('presupuestos.index', $this->buildIndexContextFromRequest($request))
-                ->with('success', 'Presupuesto actualizado correctamente.');
+                ->with('error', 'Este trabajo ya está terminado: los cambios no se han guardado.');
+        }
+
+        try {
+            DB::transaction(function () use ($request, $presupuesto, $trabajos) {
+                $presupuesto->fill([
+                    'bike_id' => $request->bike_id,
+                    'prioridad' => $request->prioridad ?: 'normal',
+                    'asignacion_taller' => $request->asignacion_taller ?? [],
+                    'idprograma' => $request->idprograma,
+                    'calendario' => $request->calendario,
+                ]);
+
+                // Uno que se guardó sin trabajos, o que se había denegado, queda por enviar al cambiarlo
+                if (in_array($presupuesto->estado, ['vacia', 'denegado'], true) && $trabajos) {
+                    $presupuesto->estado = 'presupuesto';
+                    $presupuesto->presupuesto_enviado = false;
+                }
+
+                $presupuesto->guardarTrabajos($trabajos);
+            });
         } catch (\Exception $e) {
-            DB::rollBack();
             Log::error('[PresupuestoController] Error en update', [
                 'presupuesto_id' => $id,
                 'error'          => $e->getMessage(),
             ]);
             return redirect()->back()->withInput()->with('error', 'Error al actualizar el presupuesto. Inténtalo de nuevo.');
         }
-    }
 
-
-    public function actualizarEstado(Request $request, $id)
-    {
-        $resultado = $this->cita($request, $id);
+        [$tipo, $mensaje] = $aprobado
+            ? ['warning', 'Cambios guardados, pero este presupuesto ya estaba aprobado: está en Órdenes. Si ha cambiado el precio, avisa al cliente.']
+            : ['success', 'Presupuesto actualizado correctamente.'];
 
         return redirect()->route('presupuestos.index', $this->buildIndexContextFromRequest($request))
-            ->with($resultado['tipo'], $resultado['mensaje']);
+            ->with($tipo, $mensaje);
     }
 
-    public function cita($request, $id)
+    /** Aprobar o denegar desde el listado del taller */
+    public function actualizarEstado(Request $request, $id)
     {
-        $request->validate([
-            'estado' => 'required|in:aprobado,denegado',
-        ]);
+        $request->validate(['estado' => 'required|in:aprobado,denegado']);
 
-        // Obtener la cita existente
-        $cita = DB::table('appointments')->where('id', $id)->first();
+        $aprobado = $request->estado === 'aprobado';
 
-        if (!$cita) {
-            return [
-                'tipo' => 'error',
-                'mensaje' => 'Cita no encontrada.'
-            ];
-        }
+        // Solo lo que sigue siendo presupuesto: un listado abierto hace rato no devuelve
+        // al principio una orden que ya está en marcha. Uno denegado sí se puede aprobar.
+        $guardado = Appointment::whereKey($id)
+            ->whereIn('estado', self::EN_LISTADO)
+            ->update(['estado' => $aprobado ? 'pendiente' : 'denegado']);
 
-        if ($request->estado === 'aprobado') {
-            DB::beginTransaction(); // Iniciar transacción
+        [$tipo, $mensaje] = match (true) {
+            !$guardado => ['error', self::YA_NO_ESTA],
+            $aprobado => ['success', 'Presupuesto aprobado. Ya está en Órdenes.'],
+            default => ['success', 'Presupuesto denegado.'],
+        };
 
-            try {
-                // Actualizar el estado de la cita a 'pendiente' si está aprobada
-                DB::table('appointments')->where('id', $id)->update([
-                    'estado' => 'pendiente',
-                    'updated_at' => now(),
-                ]);
-
-                DB::commit(); // Confirmar transacción
-
-                return [
-                    'tipo' => 'success',
-                    'mensaje' => 'Cita actualizada a pendiente.'
-                ];
-            } catch (\Exception $e) {
-                DB::rollBack(); // Revertir cambios en caso de error
-                return [
-                    'tipo' => 'error',
-                    'mensaje' => 'Error al actualizar la cita.'
-                ];
-            }
-        } elseif ($request->estado === 'denegado') {
-            try {
-                DB::table('appointments')->where('id', $id)->update([
-                    'estado'     => 'denegado',
-                    'updated_at' => now(),
-                ]);
-            } catch (\Exception $e) {
-                Log::error('[PresupuestoController] Error en cita (denegado)', [
-                    'presupuesto_id' => $id,
-                    'error'          => $e->getMessage(),
-                ]);
-                return ['tipo' => 'error', 'mensaje' => 'Error al denegar el presupuesto.'];
-            }
-
-            return [
-                'tipo'    => 'success',
-                'mensaje' => 'Presupuesto denegado.',
-            ];
-        }
+        return redirect()->route('presupuestos.index', $this->buildIndexContextFromRequest($request))
+            ->with($tipo, $mensaje);
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    /** Página que abre el cliente desde el enlace del WhatsApp o del correo */
     public function confirmarPresupuesto(Request $request, $presupuestoId)
     {
-        $token = $request->query('token');
-        // Obtener presupuesto y verificar token
-        $presupuesto = DB::table('appointments')
-            ->join('bikes', 'appointments.bike_id', '=', 'bikes.id')
-            ->join('users', 'bikes.user_id', '=', 'users.id')
-            ->where('appointments.token_presupuesto', $token)
-            ->where('appointments.id', $presupuestoId)
-            ->select('appointments.*', 'bikes.nombre as bicicleta_nombre', 'users.name as cliente_nombre') // Cambié usuario_nombre a cliente_nombre
-            ->first();
+        $presupuesto = Appointment::porEnlace($presupuestoId, $request->query('token'));
 
         if (!$presupuesto) {
-            return response()->view('presupuestos.error', ['mensaje' => 'Token inválido o presupuesto no encontrado'], 403);
-        }
-        // Verificar si el presupuesto ya fue aprobado o rechazado
-        if ($presupuesto->estado === 'aprobado') {
-            return response()->view('presupuestos.error', ['mensaje' => 'Este presupuesto ya ha sido aprobado.'], 403);
+            return $this->enlaceNoValido();
         }
 
-        if ($presupuesto->estado === 'denegado') {
-            return response()->view('presupuestos.error', ['mensaje' => 'Este presupuesto ha sido rechazado.'], 403);
+        if (!in_array($presupuesto->estado, Appointment::SIN_RESPONDER, true)) {
+            return $this->paginaRespuesta($presupuesto, true);
         }
 
-
-
-        return view('presupuestos.confirmacion', compact('presupuesto'));
+        return view('presupuestos.confirmacion', [
+            'presupuesto' => $presupuesto,
+            'lineas' => $presupuesto->lineas(),
+        ]);
     }
-
 
     public function procesarConfirmacion(Request $request, $presupuestoId)
     {
-        $token = $request->query('token');
-        $estado = $request->input('accion'); // 'aprobado' o 'denegado'
-
-        // Verificar que el estado es válido
-        if (!in_array($estado, ['aprobado', 'denegado'])) {
-            return response()->view('presupuestos.error', ['mensaje' => '❌ Estado inválido.'], 400);
-        }
-
-        // Obtener presupuesto y verificar token
-        $presupuesto = DB::table('appointments')
-            ->where('id', $presupuestoId)
-            ->where('token_presupuesto', $token)
-            ->first();
+        $presupuesto = Appointment::porEnlace($presupuestoId, $request->query('token'));
 
         if (!$presupuesto) {
-            return response()->view('presupuestos.error', ['mensaje' => '❌ Token inválido o presupuesto no encontrado'], 403);
+            return $this->enlaceNoValido();
         }
 
-        // Evitar doble aprobación
-        if ($presupuesto->estado === 'aprobado') {
-            return view('presupuestos.aprobada', ['mensaje' => '⚠️ Este presupuesto ya ha sido aprobado anteriormente.']);
-        }
-        $request = new Request(['estado' => $estado]);
-        // Llamar a la función cita() para procesar la aprobación o denegación
-        $resultado = $this->cita($request, $presupuestoId);
+        $accion = $request->input('accion');
 
-        // Mostrar la vista correspondiente con el mensaje de la función cita()
-        if ($estado === 'aprobado') {
-            return view('presupuestos.aprobada', ['mensaje' => $resultado['mensaje']]);
-        } else {
-            return view('presupuestos.denegada', ['mensaje' => '❌ Has rechazado el presupuesto. Si cambias de opinión, contáctanos.']);
+        if (!in_array($accion, ['aprobado', 'denegado'], true) || $presupuesto->lineas()->isEmpty()) {
+            return redirect()->route('presupuesto.confirmar', [
+                'presupuestoId' => $presupuesto->id,
+                'token' => $presupuesto->token_presupuesto,
+            ]);
         }
+
+        $yaRespondido = !$presupuesto->responder($accion === 'aprobado');
+
+        return $this->paginaRespuesta($presupuesto, $yaRespondido);
+    }
+
+    private function enlaceNoValido()
+    {
+        return response()->view('presupuestos.error', [
+            'mensaje' => 'Este enlace no es válido o el presupuesto ya no existe.',
+        ], 403);
+    }
+
+    /** Lo que ve el cliente después de responder, o al volver a abrir un enlace ya respondido */
+    private function paginaRespuesta(Appointment $presupuesto, bool $yaRespondido)
+    {
+        if ($presupuesto->estado === 'denegado') {
+            return view('presupuestos.denegada', compact('presupuesto', 'yaRespondido'));
+        }
+
+        return view('presupuestos.aprobada', compact('presupuesto', 'yaRespondido'));
     }
 
     public function destroy(Request $request, $id)
     {
-        // Iniciar una transacción para asegurarnos de que ambas tablas se actualicen correctamente
-        DB::beginTransaction();
-
         try {
-            // Eliminar los componentes asociados a la cita
-            DB::table('appointment_component')->where('appointment_id', $id)->delete();
+            // Solo si sigue siendo un presupuesto: si el cliente ya lo ha aceptado, es una orden del taller
+            $eliminado = DB::transaction(function () use ($id) {
+                $presupuesto = Appointment::whereIn('estado', self::EN_LISTADO)->lockForUpdate()->find($id);
 
-            // Eliminar la cita
-            DB::table('appointments')->where('id', $id)->delete();
+                if (!$presupuesto) {
+                    return false;
+                }
 
-            // Confirmar la transacción
-            DB::commit();
+                DB::table('appointment_component')->where('appointment_id', $id)->delete();
 
-            // Redirigir con éxito
+                return $presupuesto->delete();
+            });
+
+            [$tipo, $mensaje] = $eliminado
+                ? ['success', 'Presupuesto eliminado correctamente.']
+                : ['error', self::YA_NO_ESTA];
+
             return redirect()->route('presupuestos.index', $this->buildIndexContextFromRequest($request))
-                ->with('success', 'Cita y componentes asociados eliminados correctamente.');
+                ->with($tipo, $mensaje);
         } catch (\Exception $e) {
-            DB::rollback();
             Log::error('[PresupuestoController] Error en destroy', [
                 'presupuesto_id' => $id,
                 'error'          => $e->getMessage(),
             ]);
             return redirect()->route('presupuestos.index', $this->buildIndexContextFromRequest($request))
-                ->with('error', 'Ocurrió un error al eliminar la cita: ' . $e->getMessage());
+                ->with('error', 'No se ha podido eliminar el presupuesto. Inténtalo de nuevo.');
         }
     }
 }

@@ -23,7 +23,8 @@ return [
     'dni' => 'ID Number',
     'address' => 'Address',
     'dni_images' => 'ID Photos (you can upload several)',
-    'dni_images_hint' => 'You can upload multiple photos (front and back). Only images (JPG, PNG, JPEG). Max size: 5 MB each.',
+    'dni_images_hint' => 'Front and back.',
+    'photos_again' => 'Please choose the photos again: they are not saved until the booking is sent.',
     'notes' => 'Notes',
     'bicycles_to_rent' => 'Bicycles to Rent',
 
@@ -37,6 +38,10 @@ return [
     'start_date' => 'Start date',
     'end_date' => 'End date',
     'add_bike' => 'Add another bicycle',
+    'bicycle' => 'Bicycle',
+    'remove' => 'Remove',
+    'available' => 'Available on those dates.',
+    'to_confirm' => 'We need to confirm this one: send the booking and we will contact you.',
 
     // Terms
     'toggle_terms' => 'View / Hide General Rental Terms',
@@ -54,6 +59,38 @@ return [
     // Buttons
     'cancel' => 'Cancel',
     'submit_booking' => 'Submit Booking',
+    'sending' => 'Sending…',
+
+    // After sending
+    'booking_sent' => 'Booking sent!',
+    'booking_sent_text' => 'You will receive a confirmation email soon. If you cannot find it, please check your spam folder.',
+    'book_again' => 'Make another booking',
+    'booking_error' => 'We could not save your booking. Please try again or call us on +34 950 01 34 48.',
+    'booking_repeated' => 'This booking had already been sent, or the page was open for too long. If you received the confirmation email, there is nothing else to do; otherwise, please send it again.',
+
+    // Missing or invalid details
+    'dni_incomplete' => 'Please enter the full number of your ID card or passport.',
+    'booking_errors' => [
+        'required' => 'Please fill in all the fields.',
+        'email.email' => 'The email address is not valid.',
+        'telefono.min' => 'The phone number is not valid.',
+        'max' => 'One of the fields is too long.',
+        'acepta_condiciones.accepted' => 'You must accept the general rental terms to continue.',
+        'bicicletas.required' => 'Please add at least one bicycle to the booking.',
+        'bicicletas.*.talla.required' => 'Please select the size of the bicycle.',
+        'bicicletas.*.tipo.required' => 'Please select the type of bicycle.',
+        'bicicletas.*.cantidad.required' => 'Please select how many bicycles you need.',
+        'bicicletas.*.fecha_inicio.required' => 'Please select the start date.',
+        'bicicletas.*.fecha_inicio.after_or_equal' => 'The start date is in the past.',
+        'bicicletas.*.fecha_fin.required' => 'Please select the end date.',
+        'bicicletas.*.fecha_fin.after_or_equal' => 'The end date cannot be before the start date.',
+        'imagenes_dni.required' => 'Please upload at least one photo of your ID.',
+        'imagenes_dni.max' => 'You can upload up to :max photos of your ID.',
+        'imagenes_dni.*.uploaded' => 'One of the ID photos is too big. Please try a smaller one.',
+        'imagenes_dni.*.max' => 'One of the ID photos is too big. Please try a smaller one.',
+        'imagenes_dni.*.image' => 'The ID photos must be JPG, PNG or WEBP images.',
+        'imagenes_dni.*.mimes' => 'The ID photos must be JPG, PNG or WEBP images.',
+    ],
     // Inglés
     'mtb_29' => 'MTB 29” – €25/day',
     'mtb_26' => 'MTB 26” – €15/day',

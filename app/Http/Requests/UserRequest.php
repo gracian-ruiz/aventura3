@@ -29,14 +29,17 @@ class UserRequest extends FormRequest
     public function rules(): array
     {
         $userId = $this->route('user') ? $this->route('user')->id : null;
+        // El personal entra a la aplicación, así que necesita correo y contraseña. Un cliente puede no tenerlos.
+        $personal = !in_array($this->input('role'), ['user', 'premium'], true);
+        $claveObligatoria = $personal && $this->isMethod('post') ? 'required|' : 'nullable|';
 
         return [
             'name' => 'required|string|max:255',
-            'email' => "required|string|email|max:255|unique:users,email,$userId",
-            'password' => $this->isMethod('post') ? 'required|string|min:6|confirmed' : 'nullable|required_with:password_confirmation|string|min:6|confirmed',
+            'email' => ($personal ? 'required' : 'nullable') . "|string|email|max:255|unique:users,email,$userId",
+            'password' => $claveObligatoria . 'required_with:password_confirmation|string|min:6|confirmed',
             // Solo un administrador puede asignar roles del personal
             'role' => 'required|in:' . ($this->user()?->isAdmin() ? 'admin,user,taller,premium' : 'user,premium'),
-            'telefono' => 'nullable|string|max:20',
+            'telefono' => 'nullable|required_without:email|string|max:20',
             'dni' => 'nullable|string|max:20',
         ];
     }
@@ -45,12 +48,12 @@ class UserRequest extends FormRequest
     {
         return [
             'name.required' => 'El nombre es obligatorio.',
-            'email.required' => 'El correo electrónico es obligatorio.',
-            'telefono.required' => 'El telefono es obligatorio.',
+            'email.required' => 'El personal necesita un correo para poder entrar.',
+            'telefono.required_without' => 'Pon al menos un teléfono o un correo.',
             'email.email' => 'Debes ingresar un correo válido.',
             'email.unique' => 'Este correo ya está registrado.',
-            'password.required' => 'La contraseña es obligatoria.',
-            'password.required_with' => 'Escribe la nueva contraseña en los dos campos.',
+            'password.required' => 'El personal necesita una contraseña para poder entrar.',
+            'password.required_with' => 'Escribe la contraseña en los dos campos.',
             'password.min' => 'La contraseña debe tener al menos 6 caracteres.',
             'password.confirmed' => 'Las contraseñas no coinciden.',
             'dni.max' => 'El DNI no puede tener más de 20 caracteres.',

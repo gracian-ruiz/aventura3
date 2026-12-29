@@ -63,7 +63,7 @@ class ProfileTest extends TestCase
 
     public function test_user_can_delete_their_account(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['role' => 'user']);
 
         $response = $this
             ->actingAs($user)
@@ -95,5 +95,24 @@ class ProfileTest extends TestCase
             ->assertRedirect('/profile');
 
         $this->assertNotNull($user->fresh());
+    }
+
+    public function test_no_se_puede_borrar_la_cuenta_con_trabajo_en_marcha_ni_siendo_personal(): void
+    {
+        $cliente = User::factory()->create(['role' => 'user']);
+        $bici = \App\Models\Bike::factory()->create(['user_id' => $cliente->id]);
+        \App\Models\Appointment::create(['user_id' => $cliente->id, 'bike_id' => $bici->id, 'estado' => 'pendiente', 'prioridad' => 'normal', 'estimacion_reparacion' => '']);
+
+        foreach ([$cliente, User::factory()->create(['role' => 'admin'])] as $usuario) {
+            $this->actingAs($usuario)->from('/profile')->delete('/profile', ['password' => 'password'])->assertRedirect('/profile')->assertSessionHas('error');
+            $this->assertModelExists($usuario);
+        }
+    }
+
+    public function test_el_cliente_puede_cambiar_su_telefono(): void
+    {
+        $user = User::factory()->create(['role' => 'user', 'telefono' => '600000000']);
+        $this->actingAs($user)->patch('/profile', ['name' => $user->name, 'email' => $user->email, 'telefono' => '611 222 333'])->assertSessionHasNoErrors();
+        $this->assertSame('611 222 333', $user->fresh()->telefono);
     }
 }

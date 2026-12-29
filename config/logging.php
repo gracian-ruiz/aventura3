@@ -54,7 +54,7 @@ return [
     'channels' => [
         'stack' => [
             'driver' => 'stack',
-            'channels' => ['single'],
+            'channels' => ['daily'], // un archivo por día; los de hace más de 14 días se borran solos
             'ignore_exceptions' => false,
         ],
 

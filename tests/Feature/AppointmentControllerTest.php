@@ -162,6 +162,12 @@ class AppointmentControllerTest extends TestCase
             'total_precio'   => 10,
             'horas_trabajo'  => 20,
         ]);
+        DB::table('appointment_component')->insert([
+            'appointment_id' => $this->appointment->id,
+            'componente_id'  => Component::factory()->create()->id,
+            'total_precio'   => 10,
+            'horas_trabajo'  => 40,
+        ]);
 
         foreach (['appointments.updateReparacion', 'mecanico.updateReparacion'] as $ruta) {
             $this->appointment->update(['tiempo_reparacion' => 60]);

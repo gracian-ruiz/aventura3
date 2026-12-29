@@ -133,6 +133,27 @@ class PresupuestoControllerTest extends TestCase
         $this->assertDatabaseMissing('appointment_component', ['appointment_id' => $id]);
     }
 
+    /** @test */
+    public function un_presupuesto_ya_aceptado_no_se_elimina_y_al_guardarlo_se_avisa()
+    {
+        $trabajo = Component::factory()->create();
+        $this->actingAs($this->admin);
+        $guardar = fn () => $this->put(route('presupuestos.update', $this->presupuesto->id), [
+            'bike_id' => $this->bike->id, 'componentes' => [$trabajo->id], 'horas_trabajo' => [30], 'precio' => [20], 'precio_material' => [0], 'descuento' => [0],
+        ]);
+        $guardar()->assertSessionHas('success');
+
+        // El cliente lo acepta mientras el listado sigue abierto
+        $this->presupuesto->refresh()->responder(true);
+        $this->delete(route('presupuestos.destroy', $this->presupuesto->id))->assertSessionHas('error');
+        $guardar()->assertSessionHas('warning');
+        $this->assertSame('pendiente', $this->presupuesto->fresh()->estado);
+        $this->assertDatabaseCount('appointment_component', 1);
+
+        $this->presupuesto->update(['estado' => 'completada']);
+        $guardar()->assertSessionHas('error');
+    }
+
     // ─── confirmarPresupuesto (token público) ────────────────────────────────
 
     /** @test */
@@ -179,9 +200,18 @@ class PresupuestoControllerTest extends TestCase
         $response->assertStatus(403);
     }
 
+    private function anadirTrabajo(): void
+    {
+        $this->presupuesto->guardarTrabajos([[
+            'componente_id' => Component::factory()->create()->id, 'horas_trabajo' => 30,
+            'total_precio' => 20, 'precio_material' => 0, 'descuento' => 0, 'texto' => '',
+        ]]);
+    }
+
     /** @test */
     public function procesarConfirmacion_aprueba_presupuesto_y_cambia_estado()
     {
+        $this->anadirTrabajo();
         $response = $this->post(
             "/confirmacion/presupuesto/{$this->presupuesto->id}?token={$this->presupuesto->token_presupuesto}",
             ['accion' => 'aprobado']
@@ -197,6 +227,7 @@ class PresupuestoControllerTest extends TestCase
     /** @test */
     public function procesarConfirmacion_rechaza_presupuesto()
     {
+        $this->anadirTrabajo();
         $response = $this->post(
             "/confirmacion/presupuesto/{$this->presupuesto->id}?token={$this->presupuesto->token_presupuesto}",
             ['accion' => 'denegado']

@@ -1,100 +1,53 @@
-<div
-    id="chat-messages-inner"
-    data-count="{{ $messages->count() }}"
-    data-first-id="{{ optional($messages->first())->id }}"
-    data-last-id="{{ optional($messages->last())->id }}"
-    class="space-y-3"
->
-    @forelse($messages as $message)
+{{-- Mensajes de una conversación, lo último arriba.
+     Recibe $messages, $telefono y $ventana (WhatsAppMessage::ventana). --}}
+@php
+    $entregas = \App\Models\WhatsAppMessage::entregas($messages);
+    $visibles = $messages->where('message_type', '!=', 'status');
+    // Con las direcciones web convertidas en enlaces
+    $conEnlaces = fn (string $texto) => preg_replace('~https?://[^\s<]+~', '<a href="$0" target="_blank" rel="noopener noreferrer" class="break-all underline">$0</a>', e($texto));
+@endphp
+<div id="chat-messages-inner" class="space-y-3" data-firma="{{ \App\Models\WhatsAppMessage::firma($telefono) }}"
+    data-abierta="{{ $ventana['is_open'] ? 1 : '' }}" data-hasta="{{ $ventana['expires_at']?->format('d/m \a \l\a\s H:i') }}">
+    @forelse ($visibles as $mensaje)
         @php
-            $isStatus = $message->message_type === 'status';
-            $isDocument = $message->message_type === 'document';
-            $isImage = $message->message_type === 'image';
-            $isPdfTemplate = $message->message_type === 'template' && (
-                data_get($message->payload, 'document_kind') === 'pdf'
-                || data_get($message->payload, 'document_public_url')
-            );
-            $showDocument = $isDocument || $isPdfTemplate;
-            $timestamp = optional($message->received_at ?? $message->sent_at)->format('d/m/Y H:i');
-            $directionLabel = $message->direction === 'outbound' ? 'Taller' : 'Cliente';
-            $hasDocumentMedia = (bool) data_get($message->payload, 'document.id')
-                || (bool) data_get($message->payload, 'local_document_path')
-                || (bool) data_get($message->payload, 'document_public_url');
-            $documentUrl = $showDocument
-                ? (
-                    $isPdfTemplate
-                        ? (string) data_get($message->payload, 'document_public_url', '')
-                        : route('whatsapp.media', ['message' => $message->id])
-                )
-                : null;
-            $documentFilename = $showDocument
-                ? (string) (data_get($message->payload, 'document_filename') ?: data_get($message->payload, 'document.filename') ?: 'documento.pdf')
-                : null;
-            $statusTone = match ($message->status ?? $message->body) {
-                'sent' => 'bg-slate-100 text-slate-700 border-slate-200',
-                'delivered' => 'bg-blue-100 text-blue-700 border-blue-200',
-                'read' => 'bg-emerald-100 text-emerald-700 border-emerald-200',
-                'failed' => 'bg-red-100 text-red-700 border-red-200',
-                default => 'bg-gray-100 text-gray-700 border-gray-200',
-            };
-            $hasImageMedia = (bool) data_get($message->payload, 'image.id') || (bool) data_get($message->payload, 'local_image_path');
-            $imageUrl = ($isImage && $hasImageMedia) ? route('whatsapp.media', ['message' => $message->id]) : null;
-            $caption = $isImage ? preg_replace('/^\[imagen\]\s*/i', '', (string) ($message->body ?? '')) : null;
-            $isAudio = in_array($message->message_type, ['audio', 'voice'], true);
-            $hasAudioMedia = (bool) data_get($message->payload, 'audio.id') || (bool) data_get($message->payload, 'voice.id');
-            $audioUrl = ($isAudio && $hasAudioMedia) ? route('whatsapp.media', ['message' => $message->id]) : null;
-            $audioMime = $isAudio ? (string) (data_get($message->payload, 'audio.mime_type') ?: data_get($message->payload, 'voice.mime_type') ?: 'audio/ogg') : null;
-            $isVoiceNote = $isAudio && ($message->message_type === 'voice' || (bool) data_get($message->payload, 'audio.voice'));
+            $nuestro = $mensaje->direction === 'outbound';
+            $archivo = $mensaje->archivo();
+            $url = $archivo ? route('whatsapp.media', $mensaje) : null;
+            $pdf = data_get($mensaje->payload, 'document_public_url');
+            $texto = $mensaje->texto();
+            $entrega = $nuestro && $mensaje->wa_id ? $entregas->get($mensaje->wa_id) : null;
+            $fallo = $entrega['motivo'] ?? null;
         @endphp
-
-        @if(!$isStatus)
-            <div class="flex {{ $message->direction === 'outbound' ? 'justify-end' : 'justify-start' }}" data-message-id="{{ $message->id }}" data-message-type="{{ $message->message_type }}" data-direction="{{ $message->direction }}">
-                <div class="max-w-[88%] sm:max-w-[78%] rounded-[18px] px-4 py-3 shadow-sm border {{ $isDocument ? 'bg-amber-50 text-amber-950 border-amber-200' : ($message->direction === 'outbound' ? 'bg-[#d9fdd3] text-gray-900 border-[#d9fdd3]' : 'bg-white text-gray-900 border-gray-200') }}">
-                    <div class="flex items-center justify-between gap-3 mb-2">
-                        <span class="text-[11px] font-semibold uppercase tracking-[0.18em] {{ $isDocument ? 'text-amber-700' : ($message->direction === 'outbound' ? 'text-[#0b7f5f]' : 'text-gray-400') }}">
-                            {{ $directionLabel }}
-                        </span>
-                        <span class="text-[11px] {{ $isDocument ? 'text-amber-700' : ($message->direction === 'outbound' ? 'text-[#0b7f5f]/90' : 'text-gray-400') }}">
-                            {{ $timestamp }}
-                        </span>
-                    </div>
-                    @if($showDocument && ($isPdfTemplate || $hasDocumentMedia))
-                        <a href="{{ $documentUrl }}" target="_blank" rel="noopener noreferrer" class="mb-2 inline-flex items-center rounded-full bg-amber-200 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-800 hover:bg-amber-300">
-                            PDF enviado: {{ $documentFilename }}
-                        </a>
-                        <div class="mt-2 overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-inner">
-                            <iframe loading="lazy" src="{{ $documentUrl }}" class="h-72 w-full" title="Vista previa PDF"></iframe>
-                        </div>
-                    @elseif($showDocument)
-                        <div class="mb-2 inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-600">
-                            PDF no disponible
-                        </div>
-                    @endif
-
-@if($isAudio && $audioUrl)
-                        <div class="mb-1">
-                            <div class="mb-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-500">
-                                {{ $isVoiceNote ? 'Nota de voz' : 'Audio' }}
-                            </div>
-                            <audio controls preload="none" class="w-64 max-w-full">
-                                <source src="{{ $audioUrl }}" type="{{ $audioMime }}">
-                                Tu navegador no puede reproducir este audio.
-                                <a href="{{ $audioUrl }}" target="_blank" rel="noopener noreferrer" class="underline">Descargar</a>
-                            </audio>
-                        </div>
-                    @elseif($isAudio)
-                        <div class="mb-2 inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-600">
-                            Audio no disponible
-                        </div>
-                    @endif
-
-                    @if(!$isAudio && (!$isImage || ($caption !== null && trim($caption) !== '')))
-                        <div class="text-sm leading-6 whitespace-pre-line">{{ $isImage ? $caption : ($message->body ?? 'Sin contenido') }}</div>
-                    @endif
-                </div>
+        <div class="flex {{ $nuestro ? 'justify-end' : 'justify-start' }}">
+            <div class="max-w-[88%] rounded-2xl px-4 py-3 text-slate-900 shadow-sm sm:max-w-[78%] {{ $fallo ? 'bg-red-50 ring-1 ring-red-300' : ($nuestro ? 'bg-[#d9fdd3]' : 'bg-white') }}">
+                <p class="mb-1 flex justify-between gap-4 text-xs text-slate-600">
+                    <span class="font-semibold">{{ $nuestro ? 'Taller' : 'Cliente' }}</span>
+                    <span>{{ ($mensaje->received_at ?? $mensaje->sent_at ?? $mensaje->created_at)?->format('d/m/Y H:i') }}</span>
+                </p>
+                @if ($archivo && $archivo['clase'] === 'foto')
+                    <a href="{{ $url }}" target="_blank" rel="noopener" class="my-1 block">
+                        <img src="{{ $url }}" loading="lazy" alt="Foto {{ $nuestro ? 'enviada por el taller' : 'enviada por el cliente' }}" class="max-h-72 w-auto max-w-full rounded-xl object-contain"
+                            onerror="this.closest('a').replaceWith('Esta foto ya no está disponible.')">
+                    </a>
+                @elseif ($archivo && $archivo['clase'] === 'audio')
+                    <audio controls preload="none" src="{{ $url }}" class="my-1 w-64 max-w-full"></audio>
+                @elseif ($archivo && $archivo['clase'] === 'video')
+                    <video controls preload="none" src="{{ $url }}" class="my-1 max-h-72 w-full rounded-xl bg-black"></video>
+                @elseif ($archivo)
+                    <a href="{{ $url }}" target="_blank" rel="noopener" class="my-1 block break-all font-semibold text-sky-800 underline">Abrir {{ $archivo['nombre'] ?: 'documento' }}</a>
+                @endif
+                @if ($texto !== '')
+                    <p class="whitespace-pre-line break-words">{!! $conEnlaces($texto) !!}</p>
+                @endif
+                @if ($pdf)
+                    <a href="{{ $pdf }}" target="_blank" rel="noopener" class="mt-1 inline-block font-semibold text-sky-800 underline">Ver el PDF</a>
+                @endif
+                @if ($entrega)
+                    <p class="mt-1 text-right text-xs {{ $fallo ? 'font-semibold text-red-800' : 'text-slate-600' }}">{{ $entrega['estado'] }}{{ $fallo ? ". $fallo" : '' }}</p>
+                @endif
             </div>
-        @endif
+        </div>
     @empty
-        <div class="text-sm text-gray-500 bg-white border border-dashed border-gray-300 rounded-2xl p-6 text-center">No hay mensajes para este número todavía.</div>
+        <p class="rounded-lg bg-white p-6 text-center text-slate-600">No hay mensajes con este número todavía.</p>
     @endforelse
 </div>

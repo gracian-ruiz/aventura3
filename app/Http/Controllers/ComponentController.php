@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Component;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class ComponentController extends Controller
@@ -17,9 +18,7 @@ class ComponentController extends Controller
             $perPage = 10;
         }
 
-        $components = Component::when($search, function ($query) use ($search) {
-            return $query->where('nombre', 'LIKE', "%{$search}%");
-        })->paginate((int) $perPage)->appends(['search' => $search, 'per_page' => $perPage]);
+        $components = Component::buscar($search)->latest('id')->paginate((int) $perPage)->appends(['search' => $search, 'per_page' => $perPage]);
 
         return view('components.index', compact('components', 'search', 'perPage'));
     }
@@ -29,21 +28,33 @@ class ComponentController extends Controller
         return view('components.create');
     }
 
-    public function store(Request $request)
+    private function validar(Request $request): array
     {
-        $validated = $request->validate([
+        $datos = $request->validate([
             'nombre' => 'required|string|max:255',
-            'descripcion' => 'required|string|max:255',
-            'fecha_preaviso' => 'nullable|integer|min:0',
-            'fecha_revision' => 'required|integer|min:1',
-            'hora_taller' => 'required|integer|min:0', // Asegurar que se recibe
-            'precio' => 'required|numeric|min:0', // Asegurar que se recibe y es un número válido
-            'orden' => 'nullable|integer|min:0', // Validar el campo 'orden' (puede ser nulo)
-            'enviar_mensaje' => 'nullable|boolean',
+            'descripcion' => 'nullable|string|max:255',
+            'fecha_preaviso' => 'nullable|integer|min:0|max:9999',
+            'fecha_revision' => 'required|integer|min:1|max:9999',
+            'hora_taller' => 'required|integer|min:0|max:9999',
+            'precio' => 'required|numeric|min:0|max:99999',
+            'orden' => 'nullable|integer|min:0|max:9999',
+        ], [], [
+            'fecha_preaviso' => 'preaviso',
+            'fecha_revision' => 'intervalo de revisión',
+            'hora_taller' => 'minutos de taller',
         ]);
 
-        $validated['enviar_mensaje'] = $request->boolean('enviar_mensaje');
-    
+        return [
+            'fecha_preaviso' => $datos['fecha_preaviso'] ?? 0,
+            'orden' => $datos['orden'] ?? 0,
+            'enviar_mensaje' => $request->boolean('enviar_mensaje'),
+        ] + $datos;
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $this->validar($request);
+
         try {
             Component::create($validated);
         } catch (\Exception $e) {
@@ -61,19 +72,8 @@ class ComponentController extends Controller
 
     public function update(Request $request, Component $component)
     {
-        $validated = $request->validate([
-            'nombre' => 'required|string|max:255',
-            'descripcion' => 'required|string|max:255',
-            'fecha_preaviso' => 'required|integer|min:0',
-            'fecha_revision' => 'required|integer|min:1',
-            'hora_taller' => 'required|integer|min:0', // Asegurar que se recibe
-            'precio' => 'required|numeric|min:0', // Asegurar que se recibe
-            'orden' => 'nullable|integer|min:0', // Validar el campo 'orden' (puede ser nulo)
-            'enviar_mensaje' => 'nullable|boolean',
-        ]);
+        $validated = $this->validar($request);
 
-        $validated['enviar_mensaje'] = $request->boolean('enviar_mensaje');
-    
         try {
             $component->update($validated);
         } catch (\Exception $e) {
@@ -86,6 +86,15 @@ class ComponentController extends Controller
 
     public function destroy(Component $component)
     {
+        // Borrarlo quitaría esos trabajos de los presupuestos (y su precio) y las revisiones de las bicis
+        $enTrabajos = DB::table('appointment_component')->where('componente_id', $component->id)->distinct()->count('appointment_id');
+        $enRevisiones = $component->revisiones()->count();
+
+        if ($enTrabajos || $enRevisiones) {
+            return back()->with('error', "No se puede eliminar «{$component->nombre}»: está en $enTrabajos presupuestos u órdenes y en $enRevisiones revisiones. "
+                . 'Si ya no lo usáis, ponle 0 en Orden y dejará de salir entre los habituales.');
+        }
+
         try {
             $component->delete();
         } catch (\Exception $e) {

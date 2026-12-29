@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Models\Concerns\BuscaPorPalabras;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -10,7 +11,7 @@ use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    use HasApiTokens, HasFactory, Notifiable;
+    use BuscaPorPalabras, HasApiTokens, HasFactory, Notifiable;
 
     /**
      * The attributes that are mass assignable.
@@ -57,6 +58,12 @@ class User extends Authenticatable
         return !in_array($this->role, ['user', 'premium'], true);
     }
 
+    /** Quien puede tener órdenes asignadas */
+    public function scopePersonal($query)
+    {
+        return $query->whereIn('role', ['admin', 'taller', 'mecanico']);
+    }
+
     public function isUser()
     {
         return $this->role === 'user';
@@ -64,7 +71,7 @@ class User extends Authenticatable
 
     public function isPremium()
     {
-        return $this->role === 'user';
+        return $this->role === 'premium';
     }
 
     public function bikes()
@@ -72,6 +79,19 @@ class User extends Authenticatable
         return $this->hasMany(\App\Models\Bike::class, 'user_id');
     }
 
+    /** Presupuestos y órdenes de sus bicis que siguen sin terminar */
+    public function trabajosAbiertos()
+    {
+        return Appointment::whereIn('estado', Appointment::ABIERTAS)
+            ->whereIn('bike_id', $this->bikes()->select('id'));
+    }
 
-
+    protected function buscarPalabra($query, string $palabra): void
+    {
+        $query->where('name', 'like', "%{$palabra}%")
+            ->orWhere('email', 'like', "%{$palabra}%")
+            ->orWhere('dni', 'like', "%{$palabra}%")
+            // Hay teléfonos guardados con espacios
+            ->orWhereRaw("REPLACE(telefono, ' ', '') LIKE ?", ["%{$palabra}%"]);
+    }
 }

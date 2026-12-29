@@ -1,0 +1,1 @@
+<a href="tel:+34950013448" class="whitespace-nowrap font-semibold text-sky-700 underline">950 01 34 48</a>

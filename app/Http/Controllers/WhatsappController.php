@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use App\Services\WhatsAppCloudApiService;
 
-class WhatsAppController extends Controller
+class WhatsappController extends Controller
 {
     private const WHATSAPP_PRESUPUESTO_LOG_VERSION = 'presupuesto-whatsapp-v3-template';
     private const PRESUPUESTO_TEMPLATE_KEY = 'presupuesto_reparacion';
@@ -89,13 +89,14 @@ class WhatsAppController extends Controller
                 'presupuesto_id' => $presupuestoId,
             ]);
 
-            return response()->json(['error' => 'Presupuesto no encontrado'], 404);
+            return back()->with('error', 'Presupuesto no encontrado.');
         }
 
-        $presupuestoModel = Appointment::query()->find($presupuestoId);
-        $presupuestoToken = $presupuestoModel?->token_presupuesto ?? $presupuesto->token_presupuesto ?? '';
-        $presupuestoUrl = $presupuestoModel?->confirmationUrl()
-            ?? Appointment::buildConfirmationUrl($presupuestoId, $presupuestoToken);
+        // confirmationUrl() crea el código si no lo tenía (citas pedidas por la web),
+        // así que va antes de leerlo: si no, el cliente recibía un enlace sin código.
+        $presupuestoModel = Appointment::findOrFail($presupuestoId);
+        $presupuestoModel->confirmationUrl();
+        $presupuestoToken = $presupuestoModel->token_presupuesto;
         $presupuestoUrlPath = Appointment::buildConfirmationPath($presupuestoId, $presupuestoToken);
         $presupuestoPdfPublicoUrl = route('presupuestos.pdf.publico', [
             'presupuestoId' => $presupuestoId,
@@ -107,15 +108,8 @@ class WhatsAppController extends Controller
 
         Log::info('WhatsApp presupuesto: datos cargados', [
             'version' => self::WHATSAPP_PRESUPUESTO_LOG_VERSION,
-            'route_presupuesto_id' => $presupuestoId,
-            'db_presupuesto_id' => $presupuesto->id ?? null,
-            'db_token_presupuesto' => $presupuesto->token_presupuesto ?? null,
-            'model_token_presupuesto' => $presupuestoModel?->token_presupuesto,
-            'generated_confirmation_url' => $presupuestoUrl,
-            'generated_pdf_public_url' => $presupuestoPdfPublicoUrl,
+            'presupuesto_id' => $presupuestoId,
             'cliente_id' => $presupuesto->usuario_id ?? null,
-            'cliente_nombre' => $presupuesto->usuario_nombre ?? null,
-            'cliente_telefono' => $presupuesto->usuario_telefono ?? null,
             'presupuesto_estado' => $presupuesto->estado ?? null,
             'presupuesto_enviado' => $presupuesto->presupuesto_enviado ?? null,
         ]);
@@ -131,8 +125,6 @@ class WhatsAppController extends Controller
                 'template_key' => $templateKey,
                 'template' => $templateName,
                 'language' => $templateLanguage,
-                'presupuesto_url' => $presupuestoUrl,
-                'pdf_public_url' => $presupuestoPdfPublicoUrl,
                 'with_document_header' => $withDocumentHeader,
             ]);
 
@@ -236,9 +228,7 @@ class WhatsAppController extends Controller
                 'response' => $response,
             ]);
 
-            DB::table('appointments')
-                ->where('id', $presupuestoId)
-                ->update(['presupuesto_enviado' => true]);
+            Appointment::marcarEnviado($presupuestoId);
 
             WhatsAppMessage::create([
                 'user_id' => DB::table('appointments')->where('id', $presupuestoId)->value('user_id'),

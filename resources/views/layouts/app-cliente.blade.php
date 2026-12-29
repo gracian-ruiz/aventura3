@@ -13,8 +13,6 @@
 
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-<script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     @stack('head')
 </head>
 <body class="font-sans antialiased">
@@ -35,6 +33,7 @@
         <!-- Page Content -->
 <main class="flex-grow w-full app-content">
     <div class="w-full text-[15px] sm:text-base leading-relaxed">
+    @include('partials.avisos')
     @yield('content')
     {{ $slot ?? '' }}
   </div>

@@ -22,7 +22,8 @@ return [
     'dni' => 'DNI',
     'address' => 'Dirección',
     'dni_images' => 'Imágenes del DNI (puedes subir varias)',
-    'dni_images_hint' => 'Puedes subir varias fotos (anverso y reverso). Solo se permiten imágenes (JPG, PNG, JPEG). Tamaño máximo: 5 MB cada una.',
+    'dni_images_hint' => 'Por delante y por detrás.',
+    'photos_again' => 'Vuelve a elegir las fotos: no se guardan hasta que se envía la reserva.',
     'notes' => 'Observaciones',
     'bicycles_to_rent' => 'Bicicletas a alquilar',
 
@@ -36,6 +37,10 @@ return [
     'start_date' => 'Fecha de inicio',
     'end_date' => 'Fecha de fin',
     'add_bike' => 'Añadir otra bicicleta',
+    'bicycle' => 'Bicicleta',
+    'remove' => 'Quitar',
+    'available' => 'Disponible en esas fechas.',
+    'to_confirm' => 'Esta te la tenemos que confirmar: envía la reserva y nos pondremos en contacto contigo.',
 
     // Condiciones
     'toggle_terms' => 'Ver / Ocultar Condiciones Generales del Alquiler',
@@ -53,6 +58,38 @@ return [
     // Botones
     'cancel' => 'Cancelar',
     'submit_booking' => 'Enviar Reserva',
+    'sending' => 'Enviando…',
+
+    // Después de enviar
+    'booking_sent' => '¡Reserva enviada!',
+    'booking_sent_text' => 'Pronto recibirás un correo de confirmación. Si no lo ves, mira en la carpeta de correo no deseado.',
+    'book_again' => 'Hacer otra reserva',
+    'booking_error' => 'No hemos podido guardar la reserva. Inténtalo otra vez o llámanos al 950 01 34 48.',
+    'booking_repeated' => 'Esta reserva ya se había enviado, o la página llevaba mucho tiempo abierta. Si te ha llegado el correo de confirmación no tienes que hacer nada; si no, vuelve a enviarla.',
+
+    // Datos que faltan o no valen
+    'dni_incomplete' => 'Escribe el número completo de tu DNI o pasaporte.',
+    'booking_errors' => [
+        'required' => 'Falta algún dato por rellenar.',
+        'email.email' => 'El correo electrónico no es válido.',
+        'telefono.min' => 'El teléfono no es válido.',
+        'max' => 'Alguno de los datos es demasiado largo.',
+        'acepta_condiciones.accepted' => 'Debes aceptar las condiciones generales del alquiler para continuar.',
+        'bicicletas.required' => 'Debes añadir al menos una bicicleta para la reserva.',
+        'bicicletas.*.talla.required' => 'Por favor, selecciona la talla de la bicicleta.',
+        'bicicletas.*.tipo.required' => 'Por favor, selecciona el tipo de bicicleta.',
+        'bicicletas.*.cantidad.required' => 'Indica cuántas bicicletas deseas alquilar.',
+        'bicicletas.*.fecha_inicio.required' => 'Debes indicar la fecha de inicio del alquiler.',
+        'bicicletas.*.fecha_inicio.after_or_equal' => 'La fecha de inicio ya ha pasado.',
+        'bicicletas.*.fecha_fin.required' => 'Debes indicar la fecha de fin del alquiler.',
+        'bicicletas.*.fecha_fin.after_or_equal' => 'La fecha de fin no puede ser anterior a la de inicio.',
+        'imagenes_dni.required' => 'Debes subir al menos una imagen del DNI.',
+        'imagenes_dni.max' => 'Puedes subir como mucho :max imágenes del DNI.',
+        'imagenes_dni.*.uploaded' => 'Una de las fotos del DNI pesa demasiado. Prueba con otra más pequeña.',
+        'imagenes_dni.*.max' => 'Una de las fotos del DNI pesa demasiado. Prueba con otra más pequeña.',
+        'imagenes_dni.*.image' => 'Las imágenes del DNI deben ser fotos en formato JPG, PNG o WEBP.',
+        'imagenes_dni.*.mimes' => 'Las imágenes del DNI deben ser fotos en formato JPG, PNG o WEBP.',
+    ],
 
     // Español
     'mtb_29' => 'MTB 29” – 25€/día',

@@ -1,46 +1,28 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="w-full mt-8">
-    <h1 class="text-2xl font-bold text-center mb-4">Gestión de Componentes</h1>
-
-    <form method="GET" action="{{ route('components.index') }}" class="mb-4">
-        <input type="hidden" name="per_page" value="{{ $perPage }}">
-        <div class="app-search-row">
-            <input type="search" name="search" aria-label="Buscar" value="{{ request('search') }}" placeholder="Buscar componente por nombre..." class="app-search-input sm:flex-1">
-            <button type="submit" class="app-btn app-btn-primary">Buscar</button>
-        </div>
-    </form>
-
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-        <div class="flex items-center gap-2">
-            <label for="per_page" class="text-sm font-medium text-gray-700">Resultados por página</label>
-            <form method="GET" class="inline-block">
-                @if(request('search'))
-                    <input type="hidden" name="search" value="{{ request('search') }}">
-                @endif
-                <select id="per_page" name="per_page" onchange="this.form.submit()" class="border border-gray-300 rounded-md pl-3 pr-9 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                    @foreach([10, 50, 100, 200] as $option)
-                        <option value="{{ $option }}" {{ (string) $perPage === (string) $option ? 'selected' : '' }}>{{ $option }}</option>
-                    @endforeach
-                </select>
-            </form>
-        </div>
-
+<div class="w-full">
+    <x-cabecera titulo="Gestión de Componentes" :buscar="route('components.index')" :lista="$components" :nombres="['componente', 'componentes']"
+        :conservar="['per_page' => $perPage]" ayuda="Buscar por nombre o descripción…">
         @if (Auth::user()->isAdmin())
-            <a href="{{ route('components.create') }}" class="px-4 py-2 bg-green-500 text-white rounded-md hover:bg-green-600">
-            + Nuevo Componente
-        </a>
+            <x-slot:acciones>
+                <a href="{{ route('components.create') }}" class="app-btn app-btn-success">+ Nuevo Componente</a>
+            </x-slot:acciones>
         @endif
-    </div>
+        <form method="GET" class="flex items-center gap-2">
+            @if (request('search'))
+                <input type="hidden" name="search" value="{{ request('search') }}">
+            @endif
+            <label for="per_page" class="text-sm font-medium text-slate-600">Resultados por página</label>
+            <select id="per_page" name="per_page" onchange="this.form.submit()" class="rounded-lg border border-slate-300 py-2 pl-3 pr-9 text-sm">
+                @foreach ([10, 50, 100, 200] as $cuantos)
+                    <option value="{{ $cuantos }}" @selected((int) $perPage === $cuantos)>{{ $cuantos }}</option>
+                @endforeach
+            </select>
+        </form>
+    </x-cabecera>
 
-    @if (session('success'))
-        <div class="mt-4 p-3 bg-green-100 border border-green-400 text-green-700 rounded">
-            {{ session('success') }}
-        </div>
-    @endif
-
-    <div class="app-list-wrap mt-6">
+    <div class="app-list-wrap">
         <table class="app-list">
             <thead>
                 <tr>

@@ -13,16 +13,6 @@
     </p>
 </div>
 
-@if ($errors->any() || session('error'))
-    <div class="mb-5 rounded-lg border border-red-300 bg-red-50 p-4 text-red-800" role="alert">
-        <p class="font-semibold">No se ha podido finalizar</p>
-        <ul class="mt-1 list-disc pl-5">
-            @if (session('error'))<li>{{ session('error') }}</li>@endif
-            @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-        </ul>
-    </div>
-@endif
-
 @if ($faltanComponentes)
     <div class="mb-5 rounded-lg border border-red-300 bg-red-50 p-4 text-red-800">
         <p class="font-semibold">Todavía no se puede finalizar. {{ $sinHacer->count() === 1 ? 'Falta 1 trabajo' : "Faltan {$sinHacer->count()} trabajos" }} por marcar como {{ $sinHacer->count() === 1 ? 'hecho' : 'hechos' }}:</p>

@@ -7,14 +7,14 @@ use App\Models\User;
 use App\Models\Bike;
 use App\Models\Appointment;
 use App\Services\WhatsAppCloudApiService;
-use Carbon\Carbon;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Str;
 
 class WhatsAppInboxController extends Controller
 {
@@ -30,8 +30,6 @@ class WhatsAppInboxController extends Controller
 
     public function index(Request $request)
     {
-        $this->ensureMessagesTableExists();
-
         $search = (string) $request->input('search', '');
 
         $messages = WhatsAppMessage::query()
@@ -49,6 +47,7 @@ class WhatsAppInboxController extends Controller
                 });
             })
             ->orderByRaw('COALESCE(received_at, sent_at, created_at) desc')
+            ->orderByDesc('id')
             ->get();
 
         $unreadByConversationKey = WhatsAppMessage::query()
@@ -123,13 +122,16 @@ class WhatsAppInboxController extends Controller
             return $b['last_activity_timestamp'] <=> $a['last_activity_timestamp'];
         })->values();
 
+        $pagina = Paginator::resolveCurrentPage();
+        $conversations = new LengthAwarePaginator($conversations->forPage($pagina, 25)->values(), $conversations->count(), 25, $pagina, [
+            'path' => $request->url(), 'query' => $request->query(),
+        ]);
+
         return view('whatsapp.index', compact('conversations', 'search'));
     }
 
     public function unreadStatus()
     {
-        $this->ensureMessagesTableExists();
-
         $unreadCount = WhatsAppMessage::query()
             ->where('direction', 'inbound')
             ->where(function ($query) {
@@ -147,52 +149,35 @@ class WhatsAppInboxController extends Controller
 
     public function show(Request $request, string $phone)
     {
-        $this->ensureMessagesTableExists();
-
         $normalizedPhone = $this->normalizePhone($phone);
-        $conversationKey = $this->conversationKey($normalizedPhone);
-        $last9 = substr($conversationKey, -9);
-        $messageSearch = trim((string) $request->input('q', ''));
 
-        $query = WhatsAppMessage::query()
-            ->with(['user', 'bike', 'appointment'])
-            ->where(function ($query) use ($normalizedPhone, $last9) {
-                $query->where('from_phone', $normalizedPhone)
-                    ->orWhere('to_phone', $normalizedPhone)
-                    ->orWhereRaw('RIGHT(COALESCE(from_phone, ""), 9) = ?', [$last9])
-                    ->orWhereRaw('RIGHT(COALESCE(to_phone, ""), 9) = ?', [$last9]);
-            })
-            ->orderByRaw('COALESCE(received_at, sent_at, created_at) desc')
-            ->orderBy('id', 'desc');
-
-        if ($messageSearch !== '') {
-            $query->where(function ($subQuery) use ($messageSearch) {
-                $subQuery->where('body', 'like', '%' . $messageSearch . '%')
-                    ->orWhere('status', 'like', '%' . $messageSearch . '%')
-                    ->orWhere('message_type', 'like', '%' . $messageSearch . '%');
-            });
+        // El chat pregunta cada 5 segundos: si no hay nada nuevo, se contesta sin volver a montarlo
+        if ($request->boolean('partial') && $request->query('firma') === WhatsAppMessage::firma($normalizedPhone)) {
+            return response()->noContent();
         }
 
-        // Al abrir la conversación completa, marca entrantes como leídos en base de datos.
-        if (!$request->boolean('partial')) {
-            WhatsAppMessage::query()
-                ->where('direction', 'inbound')
-                ->where(function ($query) use ($normalizedPhone, $last9) {
-                    $query->where('from_phone', $normalizedPhone)
-                        ->orWhereRaw('RIGHT(COALESCE(from_phone, ""), 9) = ?', [$last9]);
-                })
-                ->where(function ($query) {
-                    $query->where('is_read', false)
-                        ->orWhereNull('read_at');
-                })
-                ->update([
-                    'is_read' => true,
-                    'read_at' => now(),
-                    'updated_at' => now(),
-                ]);
+        $messageSearch = trim((string) $request->input('q', ''));
+
+        $query = WhatsAppMessage::conversacion($normalizedPhone)->with(['user', 'bike', 'appointment']);
+
+        if ($messageSearch !== '') {
+            // Los avisos de «entregado» o «leído» no se ven, pero dicen si cada mensaje ha llegado
+            $query->where(fn ($q) => $q->where('body', 'like', '%' . $messageSearch . '%')->orWhere('message_type', 'status'));
+        }
+
+        // Leídos al abrir la conversación, y los que van llegando con ella abierta ("leer")
+        if (!$request->boolean('partial') || $request->boolean('leer')) {
+            WhatsAppMessage::marcarLeidos($normalizedPhone);
         }
 
         $messages = $query->get();
+        $conversationWindow = WhatsAppMessage::ventana($normalizedPhone);
+
+        if ($request->boolean('partial')) {
+            return view('whatsapp.partials.messages', [
+                'messages' => $messages, 'telefono' => $normalizedPhone, 'ventana' => $conversationWindow,
+            ]);
+        }
 
         $conversationUser = $messages->firstWhere('user_id', '!=', null)?->user;
         if (!$conversationUser) {
@@ -211,11 +196,11 @@ class WhatsAppInboxController extends Controller
 
         $conversationTitle = $this->resolveConversationDisplayName($conversationUser, $normalizedPhone);
         $starterTemplates = $this->conversationStarterTemplates();
-        $conversationWindow = $this->resolveConversationWindow($normalizedPhone);
 
-        if ($request->boolean('partial')) {
-            return view('whatsapp.partials.messages', compact('messages'));
-        }
+        // Los presupuestos que tiene sin contestar, para recordárselos desde aquí
+        $porContestar = !$conversationUser ? collect() : Appointment::whereIn('estado', Appointment::SIN_RESPONDER)
+            ->whereHas('bike', fn ($bici) => $bici->where('user_id', $conversationUser->id))
+            ->has('componentes')->latest('id')->limit(3)->get();
 
         return view('whatsapp.show', compact(
             'messages',
@@ -226,14 +211,13 @@ class WhatsAppInboxController extends Controller
             'conversationAppointment',
             'conversationTitle',
             'starterTemplates',
+            'porContestar',
             'conversationWindow'
         ));
     }
 
     public function sendStarterTemplate(Request $request, string $phone)
     {
-        $this->ensureMessagesTableExists();
-
         $data = $request->validate([
             'template_key' => ['required', 'string', 'max:120'],
             'bike_id' => ['nullable', 'integer', 'exists:bikes,id'],
@@ -246,7 +230,7 @@ class WhatsAppInboxController extends Controller
             ->firstWhere('key', (string) $data['template_key']);
 
         if (!$template) {
-            return back()->with('error', 'Plantilla no valida para iniciar conversacion.');
+            return back()->with('error', 'Ese mensaje preparado ya no existe.');
         }
 
         $normalizedPhone = $this->normalizePhone($phone);
@@ -258,7 +242,7 @@ class WhatsAppInboxController extends Controller
             $conversationBike = Bike::query()->find($selectedBikeId);
 
             if ($conversationUser && $conversationBike && (int) $conversationBike->user_id !== (int) $conversationUser->id) {
-                return back()->with('error', 'La bicicleta seleccionada no pertenece al cliente de la conversacion.');
+                return back()->with('error', 'Esa bicicleta no es de este cliente.');
             }
         }
 
@@ -286,7 +270,7 @@ class WhatsAppInboxController extends Controller
 
         if (!empty($template['uses_issue_area'])) {
             if ($issueArea === '') {
-                return back()->withInput()->with('error', 'Debes indicar en que parte de la bicicleta se detecto el problema.');
+                return back()->withInput()->with('error', 'Escribe dónde está el problema.');
             }
 
             $bodyParams[] = $issueArea;
@@ -294,7 +278,7 @@ class WhatsAppInboxController extends Controller
 
         if (!empty($template['uses_customer_reply_request'])) {
             if ($customerReplyRequest === '') {
-                return back()->withInput()->with('error', 'Debes indicar que respuesta esperas del cliente.');
+                return back()->withInput()->with('error', 'Escribe qué tiene que contestar el cliente.');
             }
 
             $bodyParams[] = $customerReplyRequest;
@@ -305,39 +289,39 @@ class WhatsAppInboxController extends Controller
         $hasTemplateImage = $request->hasFile('template_image');
 
         if (!empty($template['requires_header_image']) && !$hasTemplateImage) {
-            return back()->withInput()->with('error', 'Esta plantilla requiere imagen. Adjunta una para poder enviarla.');
+            return back()->withInput()->with('error', 'Falta la foto. Añádela o elige «Sin foto».');
         }
 
         if ($hasTemplateImage && empty($template['allows_header_image'])) {
-            return back()->withInput()->with('error', 'La plantilla seleccionada no admite imagen en cabecera.');
-        }
-
-        if ($hasTemplateImage) {
-            $templateImage = $request->file('template_image');
-            $storedImagePath = $templateImage->store('public/whatsapp_template_headers');
-            $storedImageUrl = asset('storage/' . ltrim(str_replace('public/', '', $storedImagePath), '/'));
-
-            $uploadedMedia = $this->whatsAppCloudApiService->uploadImageMediaFromFile(
-                $templateImage->getRealPath(),
-                $templateImage->getClientOriginalName()
-            );
-
-            $headerImage = [
-                'id' => (string) ($uploadedMedia['media_id'] ?? ''),
-            ];
-
-            $templateImagePayload = [
-                'template_header_image' => [
-                    'local_image_url' => $storedImageUrl,
-                    'local_image_path' => $storedImagePath,
-                    'mime_type' => (string) ($uploadedMedia['mime_type'] ?? ''),
-                    'filename' => (string) ($uploadedMedia['filename'] ?? ''),
-                    'media_id' => (string) ($uploadedMedia['media_id'] ?? ''),
-                ],
-            ];
+            return back()->withInput()->with('error', 'Ese mensaje preparado no lleva foto.');
         }
 
         try {
+            if ($hasTemplateImage) {
+                $templateImage = $request->file('template_image');
+                $storedImagePath = $templateImage->store('public/whatsapp_template_headers');
+                $storedImageUrl = asset('storage/' . ltrim(str_replace('public/', '', $storedImagePath), '/'));
+
+                $uploadedMedia = $this->whatsAppCloudApiService->uploadImageMediaFromFile(
+                    $templateImage->getRealPath(),
+                    $templateImage->getClientOriginalName()
+                );
+
+                $headerImage = [
+                    'id' => (string) ($uploadedMedia['media_id'] ?? ''),
+                ];
+
+                $templateImagePayload = [
+                    'template_header_image' => [
+                        'local_image_url' => $storedImageUrl,
+                        'local_image_path' => $storedImagePath,
+                        'mime_type' => (string) ($uploadedMedia['mime_type'] ?? ''),
+                        'filename' => (string) ($uploadedMedia['filename'] ?? ''),
+                        'media_id' => (string) ($uploadedMedia['media_id'] ?? ''),
+                    ],
+                ];
+            }
+
             $response = $this->whatsAppCloudApiService->sendTemplateMessage(
                 $normalizedPhone,
                 (string) ($template['template_name'] ?? ''),
@@ -373,7 +357,7 @@ class WhatsAppInboxController extends Controller
                 'meta_error' => $metaError,
             ]);
 
-            return back()->with('error', 'No se pudo enviar la plantilla. Revisa nombre/aprobacion de la plantilla en Meta.');
+            return back()->with('error', 'WhatsApp no ha aceptado el mensaje. Si sigue pasando, comprueba en Meta que la plantilla está aprobada.');
         }
 
         WhatsAppMessage::create([
@@ -398,13 +382,11 @@ class WhatsAppInboxController extends Controller
             'sent_at' => now(),
         ]);
 
-        return back()->with('success', 'Plantilla enviada correctamente.');
+        return back()->with('success', 'Enviado. Cuando el cliente conteste, podrás chatear con él.');
     }
 
     public function reply(Request $request, string $phone)
     {
-        $this->ensureMessagesTableExists();
-
         $data = $request->validate([
             'body' => ['nullable', 'string', 'max:4096', 'required_without:image'],
             'image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120', 'required_without:body'],
@@ -417,9 +399,9 @@ class WhatsAppInboxController extends Controller
             || $request->ajax()
             || strtolower((string) $request->header('X-Requested-With')) === 'xmlhttprequest';
 
-        $conversationWindow = $this->resolveConversationWindow($normalizedPhone);
+        $conversationWindow = WhatsAppMessage::ventana($normalizedPhone);
         if (empty($conversationWindow['is_open'])) {
-            $closedMessage = 'No se puede enviar mensaje normal: la ventana de 24 horas esta cerrada. Envia una plantilla para reabrir la conversacion.';
+            $closedMessage = 'Han pasado más de 24 horas desde su último mensaje y WhatsApp no deja escribirle. Envíale un mensaje preparado y, cuando conteste, podrás chatear.';
 
             if ($isAjaxRequest) {
                 return response()->json([
@@ -434,7 +416,6 @@ class WhatsAppInboxController extends Controller
         Log::info('WhatsApp inbox: intento de envio desde chat', [
             'to' => $normalizedPhone,
             'body_length' => mb_strlen($body),
-            'body_preview' => mb_substr($body, 0, 120),
             'has_image' => $isImage,
             'user_id' => auth()->id(),
         ]);
@@ -497,12 +478,12 @@ class WhatsAppInboxController extends Controller
 
             if ($isAjaxRequest) {
                 return response()->json([
-                    'message' => 'No se ha podido enviar la respuesta. Revisa las credenciales o la ventana de 24 horas.',
+                    'message' => 'WhatsApp no ha aceptado el mensaje. Inténtalo de nuevo en unos minutos.',
                     'meta_error' => $metaError,
                 ], 422);
             }
 
-            return back()->with('error', 'No se ha podido enviar la respuesta. Revisa las credenciales o la ventana de 24 horas.');
+            return back()->with('error', 'WhatsApp no ha aceptado el mensaje. Inténtalo de nuevo en unos minutos.');
         }
 
         WhatsAppMessage::create([
@@ -518,6 +499,9 @@ class WhatsAppInboxController extends Controller
             'sent_at' => now(),
         ]);
 
+        // Si se le contesta, es que se ha leído lo que había escrito
+        WhatsAppMessage::marcarLeidos($normalizedPhone);
+
         Log::info('WhatsApp inbox: mensaje guardado como enviado', [
             'to' => $normalizedPhone,
             'status' => 'sent',
@@ -527,97 +511,59 @@ class WhatsAppInboxController extends Controller
         if ($isAjaxRequest) {
             return response()->json([
                 'status' => 'ok',
-                'message' => 'Respuesta enviada correctamente.',
-                'conversation_window' => $this->resolveConversationWindow($normalizedPhone),
+                'message' => 'Mensaje enviado.',
+                'conversation_window' => WhatsAppMessage::ventana($normalizedPhone),
             ]);
         }
 
-        return back()->with('success', 'Respuesta enviada correctamente.');
+        return back()->with('success', 'Mensaje enviado.');
     }
 
+    /** Foto, audio, vídeo o documento de un mensaje */
     public function media(WhatsAppMessage $message)
     {
-        if (!in_array($message->message_type, ['image', 'document', 'audio', 'voice'], true)) {
-            abort(404);
+        $archivo = $message->archivo() ?? abort(404);
+        $ruta = $archivo['ruta'] ?? $this->traerDeMeta($message, $archivo['id']);
+
+        abort_unless($ruta && Storage::exists($ruta), 404);
+
+        $tipo = strtolower(trim(Str::before($archivo['mime'] ?: (string) Storage::mimeType($ruta), ';')));
+        $cabeceras = ['Cache-Control' => 'private, max-age=86400', 'X-Content-Type-Options' => 'nosniff'];
+
+        if (preg_match('~^(image/(jpeg|png|webp|gif)|(audio|video)/[\w.+-]+|application/pdf)$~', $tipo)) {
+            return response()->file(Storage::path($ruta), $cabeceras + ['Content-Type' => $tipo]);
         }
 
-        $payload = is_array($message->payload) ? $message->payload : [];
-        $mediaId = (string) data_get($payload, 'image.id')
-            ?: (string) data_get($payload, 'document.id')
-            ?: (string) data_get($payload, 'audio.id')
-            ?: (string) data_get($payload, 'voice.id');
-        $mimeTypeFromPayload = (string) data_get($payload, 'image.mime_type', '')
-            ?: (string) data_get($payload, 'document.mime_type', '')
-            ?: (string) data_get($payload, 'audio.mime_type', '')
-            ?: (string) data_get($payload, 'voice.mime_type', '');
+        // Lo demás solo se descarga: una página web enviada por WhatsApp se abriría con la sesión de quien la mira
+        $nombre = trim(str_replace(['/', '\\', '%'], '-', $archivo['nombre'])) ?: "archivo-{$message->id}";
 
-        // Para archivos enviados desde el panel servimos el archivo local directamente.
-        $localPath = (string) data_get($payload, 'local_image_path', '');
-        if ($localPath === '') {
-            $localPath = (string) data_get($payload, 'local_document_path', '');
-        }
-        if ($mediaId === '' && $localPath !== '') {
-            if (!Storage::exists($localPath)) {
-                abort(404);
-            }
+        return response()->download(Storage::path($ruta), $nombre, $cabeceras + ['Content-Type' => 'application/octet-stream']);
+    }
 
-            $absolutePath = storage_path('app/' . ltrim($localPath, '/'));
-            $mimeType = Storage::mimeType($localPath) ?: ($message->message_type === 'document' ? 'application/pdf' : 'image/jpeg');
+    /** Meta solo guarda los archivos unos días: la primera vez que se ve uno se deja copia aquí */
+    private function traerDeMeta(WhatsAppMessage $message, string $mediaId): ?string
+    {
+        $ruta = "whatsapp_recibidos/{$message->id}";
 
-            if (!is_file($absolutePath)) {
-                abort(404);
-            }
-
-            return response()->file($absolutePath, [
-                'Content-Type' => $mimeType,
-                'Cache-Control' => 'private, max-age=300',
-            ]);
+        if (Storage::exists($ruta)) {
+            return $ruta;
         }
 
-        if ($mediaId === '') {
-            $publicUrl = (string) data_get($payload, 'document_public_url', '');
-            if ($publicUrl !== '') {
-                return redirect()->away($publicUrl);
-            }
-
-            abort(404);
-        }
-
-        $accessToken = (string) config('services.whatsapp.access_token');
-        if ($accessToken === '') {
-            abort(503);
-        }
+        $token = (string) config('services.whatsapp.access_token');
+        abort_if($token === '', 503);
 
         try {
-            $meta = Http::withToken($accessToken)
-                ->acceptJson()
-                ->get("https://graph.facebook.com/v23.0/{$mediaId}")
-                ->throw()
-                ->json();
+            $url = Http::withToken($token)->acceptJson()->timeout(15)->get("https://graph.facebook.com/v23.0/{$mediaId}")->throw()->json('url');
+            Storage::put($ruta, Http::withToken($token)->timeout(60)->get((string) $url)->throw()->body());
 
-            $downloadUrl = (string) ($meta['url'] ?? '');
-            $mimeType = (string) ($meta['mime_type'] ?? ($mimeTypeFromPayload !== '' ? $mimeTypeFromPayload : 'image/jpeg'));
-
-            if ($downloadUrl === '') {
-                abort(404);
-            }
-
-            $binary = Http::withToken($accessToken)
-                ->get($downloadUrl)
-                ->throw();
-
-            return response($binary->body(), 200, [
-                'Content-Type' => $mimeType,
-                'Cache-Control' => 'private, max-age=300',
-            ]);
+            return $ruta;
         } catch (\Throwable $exception) {
             Log::warning('WhatsApp inbox: no se pudo recuperar media de Meta', [
                 'message_id' => $message->id,
-                'media_id' => $mediaId,
                 'error' => $exception->getMessage(),
             ]);
 
-            abort(404);
+            return null;
         }
     }
 
@@ -687,8 +633,6 @@ class WhatsAppInboxController extends Controller
 
     public static function storeIncoming(array $message, array $context = []): WhatsAppMessage
     {
-        self::ensureMessagesTableExistsStatic();
-
         return WhatsAppMessage::create([
             'user_id' => $context['user_id'] ?? null,
             'bike_id' => $context['bike_id'] ?? null,
@@ -709,8 +653,6 @@ class WhatsAppInboxController extends Controller
 
     public static function storeStatus(array $status, array $context = []): WhatsAppMessage
     {
-        self::ensureMessagesTableExistsStatic();
-
         return WhatsAppMessage::create([
             'user_id' => $context['user_id'] ?? null,
             'bike_id' => $context['bike_id'] ?? null,
@@ -742,58 +684,6 @@ class WhatsAppInboxController extends Controller
         return $last9 !== false && $last9 !== '' ? $last9 : $normalized;
     }
 
-    private function resolveConversationWindow(string $normalizedPhone): array
-    {
-        if ($normalizedPhone === '') {
-            return [
-                'is_open' => false,
-                'reason' => 'no_phone',
-                'last_inbound_at' => null,
-                'expires_at' => null,
-                'seconds_remaining' => 0,
-            ];
-        }
-
-        $last9 = substr($normalizedPhone, -9);
-
-        $lastInbound = WhatsAppMessage::query()
-            ->where('direction', 'inbound')
-            ->where(function ($query) use ($normalizedPhone, $last9) {
-                $query->where('from_phone', $normalizedPhone)
-                    ->orWhereRaw('RIGHT(COALESCE(from_phone, ""), 9) = ?', [$last9]);
-            })
-            ->orderByRaw('COALESCE(received_at, created_at) desc')
-            ->orderBy('id', 'desc')
-            ->first();
-
-        if (!$lastInbound) {
-            return [
-                'is_open' => false,
-                'reason' => 'no_inbound',
-                'last_inbound_at' => null,
-                'expires_at' => null,
-                'seconds_remaining' => 0,
-            ];
-        }
-
-        $lastInboundAt = $lastInbound->received_at ?? $lastInbound->created_at;
-        if (!$lastInboundAt instanceof Carbon) {
-            $lastInboundAt = Carbon::parse((string) $lastInboundAt);
-        }
-
-        $expiresAt = $lastInboundAt->copy()->addDay();
-        $now = now();
-        $isOpen = $now->lt($expiresAt);
-
-        return [
-            'is_open' => $isOpen,
-            'reason' => $isOpen ? 'open' : 'expired',
-            'last_inbound_at' => $lastInboundAt,
-            'expires_at' => $expiresAt,
-            'seconds_remaining' => max(0, $now->diffInSeconds($expiresAt, false)),
-        ];
-    }
-
     public static function normalizePhone(string $phone): string
     {
         $normalized = preg_replace('/\D+/', '', $phone) ?? '';
@@ -807,11 +697,6 @@ class WhatsAppInboxController extends Controller
         }
 
         return $normalized;
-    }
-
-    private function ensureMessagesTableExists(): void
-    {
-        self::ensureMessagesTableExistsStatic();
     }
 
     private function conversationStarterTemplates(): array
@@ -832,7 +717,7 @@ class WhatsAppInboxController extends Controller
             $templateName = trim((string) ($template['template_name'] ?? ''));
             $language = trim((string) ($template['language'] ?? 'es'));
 
-            if ($key === '' || $label === '' || $templateName === '') {
+            if ($key === '' || $label === '' || $templateName === '' || !empty($template['needs_budget'])) {
                 return null;
             }
 
@@ -849,32 +734,5 @@ class WhatsAppInboxController extends Controller
                 'requires_header_image' => (bool) ($template['requires_header_image'] ?? false),
             ];
         }, $templates)));
-    }
-
-    private static function ensureMessagesTableExistsStatic(): void
-    {
-        if (Schema::hasTable('whatsapp_messages')) {
-            return;
-        }
-
-        Schema::create('whatsapp_messages', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('user_id')->nullable();
-            $table->foreignId('bike_id')->nullable();
-            $table->foreignId('appointment_id')->nullable();
-            $table->string('wa_id')->nullable()->index();
-            $table->string('from_phone')->nullable()->index();
-            $table->string('to_phone')->nullable()->index();
-            $table->string('direction', 20)->default('inbound');
-            $table->string('message_type', 30)->default('text');
-            $table->text('body')->nullable();
-            $table->string('status', 30)->nullable();
-            $table->boolean('is_read')->default(false)->index();
-            $table->timestamp('read_at')->nullable();
-            $table->json('payload')->nullable();
-            $table->timestamp('sent_at')->nullable();
-            $table->timestamp('received_at')->nullable();
-            $table->timestamps();
-        });
     }
 }

@@ -36,8 +36,8 @@ class UserControllerTest extends TestCase
             'telefono'              => '600000000',
         ]);
 
-        $response->assertRedirect(route('users.index'));
-        $this->assertDatabaseHas('users', ['email' => 'nuevo@test.com']);
+        // De ahí a su ficha de bicicletas, que es lo siguiente
+        $response->assertRedirect(route('users.bikes', User::where('email', 'nuevo@test.com')->sole()));
     }
 
     public function test_store_falla_con_email_duplicado(): void
@@ -110,6 +110,28 @@ class UserControllerTest extends TestCase
         $this->assertSame('X1234567L', $user->fresh()->dni);
         $this->actingAs($admin)->put(route('users.update', $user), $this->datos($user, ['dni' => '']));
         $this->assertNull($user->fresh()->dni);
+    }
+
+    public function test_un_cliente_puede_no_tener_correo_ni_contrasena(): void
+    {
+        $admin = $this->adminUser();
+        $alta = fn (array $extra) => $this->actingAs($admin)->post(route('users.store'), $extra + ['name' => 'Ana', 'role' => 'user', 'telefono' => '600000000', 'email' => '', 'password' => '', 'password_confirmation' => '']);
+
+        $alta([])->assertSessionHasNoErrors();
+        $alta(['name' => 'Luis'])->assertSessionHasNoErrors(); // dos sin correo no chocan entre sí
+        $ana = User::where('name', 'Ana')->sole();
+        $this->assertNull($ana->email);
+        $this->assertFalse(Hash::check('', $ana->password));
+        $this->actingAs($admin)->get(route('users.index'))->assertOk()->assertSee('Luis');
+
+        // Quitar un correo inventado también se puede
+        $luis = User::where('name', 'Luis')->sole();
+        $luis->update(['email' => 'luis@test.com']);
+        $this->actingAs($admin)->put(route('users.update', $luis), $this->datos($luis, ['email' => '']))->assertSessionHasNoErrors();
+        $this->assertNull($luis->fresh()->email);
+
+        $alta(['telefono' => ''])->assertSessionHasErrors('telefono');
+        $alta(['role' => 'taller'])->assertSessionHasErrors(['email', 'password']);
     }
 
     public function test_la_contrasena_solo_cambia_si_se_escribe_una_nueva(): void

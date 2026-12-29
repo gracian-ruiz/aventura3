@@ -1,24 +1,20 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="w-full py-4 sm:py-6">
-    <h1 class="text-xl sm:text-2xl lg:text-3xl font-bold mb-4 sm:mb-6">Histórico de Citas</h1>
-
-    @if (session('success'))
-        <div class="mt-4 p-3 bg-green-100 border border-green-400 text-green-700 rounded text-sm sm:text-base">
-            {{ session('success') }}
-        </div>
-    @endif
+<div class="w-full">
+    <x-cabecera titulo="Órdenes terminadas" :buscar="route('appointments.historico')" :lista="$completedAppointments" :nombres="['orden', 'órdenes']"
+        ayuda="Buscar por cliente, teléfono, bicicleta, trabajo o ID…" />
 
     @php
         $mecanicos = \App\Models\User::whereIn('id', $completedAppointments->pluck('usuario_taller_id')->filter()->unique())->pluck('name', 'id');
     @endphp
-    <div class="app-list-wrap mt-6">
+    <div class="app-list-wrap">
         <table class="app-list">
             <thead>
                 <tr>
                     <th scope="col" class="app-list-id">ID</th>
                     <th scope="col">Bicicleta</th>
+                    <th scope="col">Trabajos</th>
                     <th scope="col">Mecánico</th>
                     <th scope="col">Prioridad</th>
                     <th scope="col" class="app-list-num">Tiempo</th>
@@ -37,6 +33,9 @@
                             <span class="app-list-main">{{ trim(($appointment->bike->marca ?? '') . ' ' . ($appointment->bike->nombre ?? '')) ?: 'Sin bicicleta' }}</span>
                             <span class="app-list-sub">{{ $appointment->bike->user->name ?? 'Sin cliente' }}</span>
                         </td>
+                        <td data-label="Trabajos">
+                            <span class="app-list-text">{{ $appointment->componentes->pluck('nombre')->join(', ') ?: '—' }}</span>
+                        </td>
                         <td data-label="Mecánico">
                             {{ $mecanicos[$appointment->usuario_taller_id] ?? '—' }}
                         </td>
@@ -47,16 +46,19 @@
                             {{ (int) $appointment->horas_total }} min
                         </td>
                         <td data-label="Creada" class="whitespace-nowrap">
-                            {{ \Carbon\Carbon::parse($appointment->created_at)->format('d/m/Y H:i') }}
+                            {{ $appointment->created_at?->format('d/m/Y') ?? '—' }}
                         </td>
                         <td data-label="Completada" class="whitespace-nowrap">
-                            {{ \Carbon\Carbon::parse($appointment->updated_at)->format('d/m/Y H:i') }}
+                            <span class="block">{{ $appointment->updated_at?->format('d/m/Y') ?? '—' }}</span>
+                            @if ($noEntregados->contains($appointment->id) && !$appointment->reparacion_enviado)
+                                <span class="mt-1 block text-sm font-semibold text-red-700">WhatsApp no entregado</span>
+                            @endif
                         </td>
                         <td data-label="Acciones" class="app-list-actions">
                             <div class="app-acts">
-                                <a href="{{ route('appointments.show', $appointment->id) }}" class="app-act app-act-primary">Ver</a>
+                                <a href="{{ route('appointments.show', ['appointment' => $appointment->id, 'return_url' => request()->fullUrl()]) }}" class="app-act app-act-primary">Ver</a>
                                 @if (Auth::user()->isAdmin())
-                                    <form action="{{ route('appointments.destroy', $appointment->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar esta cita del historial?')">
+                                    <form action="{{ route('appointments.destroy', $appointment->id) }}" method="POST" onsubmit="return confirm('¿Seguro que quieres eliminar esta orden del histórico?')">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="app-act app-act-danger">Eliminar</button>
@@ -66,7 +68,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="app-list-empty">Todavía no hay citas completadas.</td></tr>
+                    <tr><td colspan="9" class="app-list-empty">{{ $search ? 'No hay órdenes terminadas que coincidan.' : 'Todavía no hay órdenes terminadas.' }}</td></tr>
                 @endforelse
             </tbody>
         </table>

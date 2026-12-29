@@ -4,58 +4,58 @@
     @include('layouts.librerias.select2')
 @endpush
 
+@php
+    $campo = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-base';
+    $etiqueta = 'mb-1 block font-medium text-slate-700';
+    $dia = fn ($fecha) => $fecha ? substr($fecha, 0, 10) : null;
+    $volver = route('bikes.revisions.index', array_filter(['bike' => $bike->id, 'from' => old('from', request('from'))]));
+@endphp
+
 @section('content')
 <x-breadcrumbs :items="[
     ['name' => 'Inicio', 'url' => route('dashboard')],
-    ['name' => 'Revisiones', 'url' => route('revisions.index')],
-    ['name' => 'Editar Componente']
+    ['name' => 'Revisiones', 'url' => $volver],
+    ['name' => 'Editar revisión']
 ]" />
-<div class="w-full mt-8">
-    <h1 class="text-2xl font-bold text-center mb-4">Editar Revisión</h1>
+<h1 class="app-title mt-4">Editar revisión</h1>
+<p class="mb-4 text-slate-600">{{ trim($bike->marca . ' ' . $bike->nombre) }}@if ($bike->user) · {{ $bike->user->name }}@endif</p>
 
-    <form action="{{ route('bikes.revisions.update', [$bike->id, $revision->id]) }}" method="POST" class="bg-white shadow-md rounded-lg p-6">
-        @csrf
-        @method('PUT')
-
-        <div class="mb-4">
-            <label for="componente_id" class="block text-gray-700">Componente</label>
-            <select name="componente_id" id="componente_id" class="w-full border px-4 py-2 rounded-md select2" required>
-                <option value="">Seleccionar Componente</option>
-                @foreach($componentes as $componente)
-                    <option value="{{ $componente->id }}" {{ isset($revision->componente_id) && $revision->componente_id == $componente->id ? 'selected' : '' }}>
-                        {{ $componente->nombre }}
-                    </option>
+<form action="{{ route('bikes.revisions.update', [$bike->id, $revision->id]) }}" method="POST" class="app-panel p-4 sm:p-6">
+    @csrf
+    @method('PUT')
+    <input type="hidden" name="from" value="{{ old('from', request('from')) }}">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div class="sm:col-span-2">
+            <label for="componente_id" class="{{ $etiqueta }}">Componente</label>
+            <select name="componente_id" id="componente_id" class="{{ $campo }}" required>
+                <option value=""></option>
+                @foreach ($componentes as $componente)
+                    <option value="{{ $componente->id }}" @selected((string) old('componente_id', $revision->componente_id) === (string) $componente->id)>{{ $componente->nombre }}</option>
                 @endforeach
             </select>
         </div>
-        
-        <!-- Activar Select2 para búsqueda -->
-        <script>
-            $(document).ready(function() {
-                $('#componente_id').select2({
-                    placeholder: "Buscar componente...",
-                    allowClear: true,
-                    width: '100%'
-                });
-            });
-        </script>
-        
-
-        <div class="mb-4">
-            <label for="fecha_revision" class="block text-gray-700">Fecha de Revisión</label>
-            <input type="date" name="fecha_revision" id="fecha_revision" value="{{ $revision->fecha_revision }}" class="w-full border px-4 py-2 rounded-md" required>
+        <div>
+            <label for="fecha_revision" class="{{ $etiqueta }}">Fecha de la revisión</label>
+            <input type="date" name="fecha_revision" id="fecha_revision" class="{{ $campo }}" value="{{ old('fecha_revision', $dia($revision->fecha_revision)) }}" required>
         </div>
-
-        <div class="mb-4">
-            <label for="descripcion" class="block text-gray-700">Descripción</label>
-            <textarea name="descripcion" id="descripcion" class="w-full border px-4 py-2 rounded-md" required>{{ $revision->descripcion }}</textarea>
+        <div>
+            <label for="proxima_revision" class="{{ $etiqueta }}">Próxima revisión (opcional)</label>
+            <input type="date" name="proxima_revision" id="proxima_revision" class="{{ $campo }}" value="{{ old('proxima_revision', $dia($revision->proxima_revision)) }}">
         </div>
-
-        <div class="flex justify-end">
-            <button type="submit" class="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600">
-                Guardar Cambios
-            </button>
+        <div class="sm:col-span-2">
+            <label for="descripcion" class="{{ $etiqueta }}">Qué se ha hecho</label>
+            <textarea name="descripcion" id="descripcion" rows="3" maxlength="1000" class="{{ $campo }}" required>{{ old('descripcion', $revision->descripcion) }}</textarea>
         </div>
-    </form>
-</div>
+    </div>
+    <div class="mt-6 flex items-center justify-between gap-3">
+        <a href="{{ $volver }}" class="app-act">Cancelar</a>
+        <button type="submit" class="app-btn app-btn-success">Guardar cambios</button>
+    </div>
+</form>
+
+<script>
+    $(function () {
+        $('#componente_id').select2({ placeholder: 'Busca un componente', width: '100%' });
+    });
+</script>
 @endsection
