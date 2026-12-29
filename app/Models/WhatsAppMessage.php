@@ -130,7 +130,9 @@ class WhatsAppMessage extends Model
     public static function entregas(Collection $mensajes): Collection
     {
         return $mensajes->where('message_type', 'status')->groupBy('wa_id')->map(function ($avisos) {
-            $fallo = $avisos->firstWhere('status', 'failed');
+            // Si el cliente tiene WhatsApp en varios aparatos puede fallar en uno y llegar a otro: eso es que ha llegado
+            $llego = $avisos->contains(fn ($aviso) => in_array($aviso->status, ['delivered', 'read'], true));
+            $fallo = $llego ? null : $avisos->firstWhere('status', 'failed');
 
             return [
                 'estado' => match (true) {
@@ -162,12 +164,9 @@ class WhatsAppMessage extends Model
             ->pluck('wa_id', 'appointment_id') // con varios, se queda el último
             ->filter();
 
-        $fallidos = self::whereIn('wa_id', $ultimos)
-            ->where('message_type', 'status')
-            ->where('status', 'failed')
-            ->pluck('wa_id');
+        $entregas = self::entregas(self::whereIn('wa_id', $ultimos)->where('message_type', 'status')->get());
 
-        return $ultimos->filter(fn ($waId) => $fallidos->contains($waId))->keys();
+        return $ultimos->filter(fn ($waId) => ($entregas[$waId]['estado'] ?? null) === 'No entregado')->keys();
     }
 
     /** Foto, audio, vídeo o documento que lleva el mensaje; null si es solo texto */

@@ -230,6 +230,14 @@ class ConversacionesTest extends TestCase
         $enviar($bien, 'c', 'failed');
         $enviar($bien, 'd', 'delivered');
 
+        // Falló en un aparato del cliente, pero le llegó a otro con el mismo mensaje
+        $movil = $orden('completada');
+        $enviar($movil, 'e', 'failed');
+        $this->mensaje('outbound', '34600111222', 'read')->update(['wa_id' => 'e', 'message_type' => 'status', 'status' => 'read']);
+        $this->assertCount(0, WhatsAppMessage::noEntregados([$movil->id]));
+        $this->assertSame('Leído', WhatsAppMessage::entregas(WhatsAppMessage::where('wa_id', 'e')->get())['e']['estado']);
+        $movil->delete();
+
         $this->assertEqualsCanonicalizing([$terminada->id, $presupuesto->id], WhatsAppMessage::noEntregados([$terminada->id, $presupuesto->id, $bien->id])->all());
 
         $this->actingAs(User::factory()->create(['role' => 'taller']));

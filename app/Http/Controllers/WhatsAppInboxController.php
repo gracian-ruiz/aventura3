@@ -106,7 +106,8 @@ class WhatsAppInboxController extends Controller
                 'bike' => $conversationBike,
                 'display_name' => $displayName,
                 'last_message' => $latest,
-                'delivery_failed' => $group->first()->message_type === 'status' && $group->first()->body === 'failed',
+                'delivery_failed' => $group->first()->message_type === 'status' && $group->first()->body === 'failed'
+                    && !$group->contains(fn (WhatsAppMessage $message) => filled($message->wa_id) && $message->wa_id === $group->first()->wa_id && in_array($message->status, ['delivered', 'read'], true)),
                 'last_inbound_message' => $latestInbound,
                 'sort_timestamp' => $sortTimestamp,
                 'last_activity_timestamp' => $lastActivityTimestamp,
