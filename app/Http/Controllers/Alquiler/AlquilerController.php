@@ -276,7 +276,7 @@ class AlquilerController extends Controller
 
         return Validator::make(['materiales' => $marcado], [
             'materiales' => 'required|array',
-            'materiales.*.id' => 'required|integer|exists:materials,id',
+            'materiales.*.id' => 'required|integer|exists:materials,id,deleted_at,NULL',
             'materiales.*.precio_unitario' => 'required|numeric|min:0|max:99999',
             'materiales.*.descuento' => 'nullable|numeric|min:0|lte:materiales.*.precio_unitario',
             'materiales.*.reserva_precio' => 'nullable|numeric|min:0|max:99999',
@@ -338,7 +338,7 @@ class AlquilerController extends Controller
     private function marcarDevuelto(AlquilerMaterial $linea): void
     {
         if (AlquilerMaterial::whereKey($linea->id)->where('estado', '<>', 'finalizado')->update(['estado' => 'finalizado'])) {
-            Material::whereKey($linea->material_id)->increment('amortizacion', $linea->subtotal);
+            Material::withTrashed()->whereKey($linea->material_id)->increment('amortizacion', $linea->subtotal);
         }
     }
 

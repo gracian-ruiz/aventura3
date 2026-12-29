@@ -245,15 +245,29 @@ class AlquileresTest extends TestCase
     }
 
     /** @test */
-    public function no_se_borra_material_ni_clientes_con_alquileres()
+    public function el_material_eliminado_sigue_en_sus_alquileres_y_los_clientes_con_alquileres_no_se_borran()
     {
         $bici = $this->bici();
-        $this->alquilar($bici, -9, -8, 'finalizado');
+        $viejo = $this->alquilar($bici, -9, -8, 'finalizado');
+        $viejo->lineas()->update(['estado' => 'finalizado']);
+        $abierto = $this->alquilar($bici, 3, 4);
         $this->actingAs($this->admin);
 
+        // Con una reserva pendiente no se puede; sin ella, sí
         $this->delete(route('material.destroy', $bici))->assertSessionHas('error');
+        $this->assertNotSoftDeleted($bici);
+        $abierto->delete();
+        $abierto->lineas()->delete();
+        $this->delete(route('material.destroy', $bici))->assertSessionHas('success');
+        $this->assertSoftDeleted($bici);
+
+        // Ya no se ve ni se alquila, pero sigue en el alquiler antiguo
+        $this->get(route('material.index'))->assertOk()->assertDontSee('TREK</span>', false);
+        $this->assertCount(0, Material::libres($this->dia(1), $this->dia(2))->get());
+        $this->post(route('alquiler.store', $this->cliente), $this->formulario([$bici], 1, 2, ['usuario_id' => $this->cliente->id]))->assertSessionHasErrors('materiales.0.id');
+        $this->get(route('alquileres.show', $viejo))->assertOk()->assertSee('TREK (M)');
+
         $this->delete(route('usuarios_alquiler.destroy', $this->cliente))->assertSessionHas('error');
-        $this->assertModelExists($bici);
         $this->assertModelExists($this->cliente);
 
         $sinUsar = $this->bici();

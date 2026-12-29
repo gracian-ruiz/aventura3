@@ -41,6 +41,7 @@ class Alquiler extends Model
     public function materiales()
     {
         return $this->belongsToMany(Material::class, 'alquiler_material')
+                    ->withTrashed() // el eliminado sigue saliendo en sus alquileres
                     ->withPivot('id', 'precio_unitario', 'subtotal', 'descuento', 'estado', 'fecha_inicio', 'reserva_precio', 'fecha_fin')
                     ->withTimestamps();
     }

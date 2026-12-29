@@ -5,10 +5,12 @@ namespace App\Models;
 use App\Models\Concerns\BuscaPorPalabras;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Material extends Model
 {
-    use BuscaPorPalabras, HasFactory;
+    // Al eliminarlo deja de verse, pero sigue saliendo en los alquileres que ya tenía
+    use BuscaPorPalabras, HasFactory, SoftDeletes;
 
     /** Tipos de material y cómo se muestran */
     public const TIPOS = [

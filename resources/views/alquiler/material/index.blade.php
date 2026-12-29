@@ -59,7 +59,7 @@
                             <div class="app-acts">
                                 <a href="{{ route('material.edit', $material->id) }}" class="app-act">Editar</a>
                                 @if (Auth::user()->isAdmin())
-                                    <form action="{{ route('material.destroy', $material->id) }}" method="POST" onsubmit="return confirm('¿Eliminar ' + @js($material->nombre_completo) + '?')">
+                                    <form action="{{ route('material.destroy', $material->id) }}" method="POST" onsubmit="return confirm('¿Eliminar ' + @js($material->nombre_completo) + '? Dejará de poder alquilarse. Los alquileres que ya tenía se conservan.')">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="app-act app-act-danger">Eliminar</button>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Alquiler;
 
 use App\Http\Controllers\Controller;
+use App\Models\Alquiler;
 use App\Models\Material;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -53,13 +54,16 @@ class MaterialController extends Controller
 
     public function destroy(Material $material)
     {
-        // Al borrarlo desaparecería también de los alquileres en los que ha salido
-        if ($veces = $material->alquileres()->count()) {
-            return back()->with('error', "{$material->nombre_completo} aparece en $veces " . ($veces === 1 ? 'alquiler' : 'alquileres') . ' y no se puede eliminar. Para dejar de alquilarlo, edítalo y ponlo en mantenimiento.');
+        $abierto = $material->alquileres()->wherePivot('estado', 'activo')
+            ->whereIn('alquileres.estado', Alquiler::ABIERTOS)->orderBy('alquileres.id')->first();
+        if ($abierto) {
+            return back()->with('error', "{$material->nombre_completo} está en el alquiler {$abierto->id}, que sigue abierto. Cuando lo devuelvan, o si lo quitas de ese alquiler, podrás eliminarlo.");
         }
-        $material->delete();
 
-        return redirect()->route('material.index')->with('success', 'Material eliminado.');
+        // Si ha salido en algún alquiler se conserva oculto, para que siga apareciendo en ellos
+        $material->alquileres()->exists() ? $material->delete() : $material->forceDelete();
+
+        return redirect()->route('material.index')->with('success', "{$material->nombre_completo} eliminado.");
     }
 
     private function validar(Request $request, ?Material $material = null): array
