@@ -575,6 +575,30 @@
 	.app-row-menu-danger { color: #b91c1c; }
 	.app-row-menu-danger:hover { background: #fee2e2; color: #991b1b; }
 
+	/* Con sitio de sobra, las opciones de "Más" se ven siempre como botones de la fila */
+	@media (min-width: 1536px) {
+		.app-act-more { display: none; }
+		.app-row-menu-inline[popover],
+		.app-row-menu-inline form { display: contents; }
+
+		.app-row-menu-inline .app-row-menu-item {
+			justify-content: center;
+			width: auto;
+			min-height: 36px;
+			padding: 0.3rem 0.75rem;
+			border: 1px solid #cbd5e1;
+			border-radius: 0.5rem;
+			background: #fff;
+			font-size: 0.88rem;
+			font-weight: 600;
+			white-space: nowrap;
+		}
+
+		.app-row-menu-inline .app-row-menu-item:hover { background: #f1f5f9; }
+		.app-row-menu-inline .app-row-menu-danger { border-color: #fca5a5; }
+		.app-row-menu-inline .app-row-menu-danger:hover { background: #fee2e2; }
+	}
+
 	@media (max-width: 768px) {
 		.app-list-wrap {
 			overflow: visible;

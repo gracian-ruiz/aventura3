@@ -68,8 +68,8 @@
                                 @if ($zona === 'mecanico')
                                     <a href="{{ route('mecanico.show', array_merge(['appointment' => $appointment->id, 'return_url' => $returnUrl], $indexContext)) }}" class="app-act">Ver</a>
                                 @else
-                                    <button type="button" class="app-act" popovertarget="orden-{{ $appointment->id }}" aria-label="Más acciones de la orden {{ $appointment->id }}">Más</button>
-                                    <div popover id="orden-{{ $appointment->id }}" class="app-row-menu">
+                                    <button type="button" class="app-act app-act-more" popovertarget="orden-{{ $appointment->id }}" aria-label="Más acciones de la orden {{ $appointment->id }}">Más</button>
+                                    <div popover id="orden-{{ $appointment->id }}" class="app-row-menu app-row-menu-inline">
                                         <a href="{{ route('appointments.show', array_merge(['appointment' => $appointment->id, 'return_url' => $returnUrl], $indexContext)) }}" class="app-row-menu-item">Ver</a>
                                         <a href="{{ route('appointments.edit', array_merge(['appointment' => $appointment->id, 'return_url' => $returnUrl], $indexContext)) }}" class="app-row-menu-item">Editar</a>
                                         @if (Auth::user()->isAdmin())
