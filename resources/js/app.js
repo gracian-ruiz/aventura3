@@ -19,6 +19,25 @@ document.addEventListener('beforetoggle', (event) => {
     menu.style.right = `${Math.max(8, Math.min(width - button.right, width - 230))}px`;
 }, true);
 window.addEventListener('scroll', () => openMenu()?.hidePopover(), { passive: true });
+window.addEventListener('resize', () => openMenu()?.hidePopover());
+// Al salir de la página, para que no siga abierto al volver atrás
+window.addEventListener('pagehide', () => openMenu()?.hidePopover());
+// Con ratón se cierra solo al apartarse del menú y de su botón
+let menuTimer = null;
+document.addEventListener('pointerover', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    const menu = openMenu();
+    const inside = menu && (menu.contains(event.target) || event.target.closest(`[popovertarget="${menu.id}"]`));
+    if (!menu || inside) {
+        clearTimeout(menuTimer);
+        menuTimer = null;
+    } else {
+        menuTimer ??= setTimeout(() => {
+            menuTimer = null;
+            if (menu.matches(':popover-open')) menu.hidePopover();
+        }, 500);
+    }
+});
 
 // Botones "Copiar": data-copiar="id del texto"
 document.addEventListener('click', async (event) => {
