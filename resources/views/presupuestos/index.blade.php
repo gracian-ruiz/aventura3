@@ -91,16 +91,16 @@
                                     <input type="hidden" name="return_prioridad" value="{{ request('prioridad') }}">
                                     <button type="submit" class="app-act app-act-success">Aprobar</button>
                                 </form>
-                                <button type="button" class="app-act" popovertarget="presupuesto-{{ $presupuesto->id }}" aria-label="Más acciones del presupuesto {{ $presupuesto->id }}">Más</button>
-                                <div popover id="presupuesto-{{ $presupuesto->id }}" class="app-row-menu">
+                                <button type="button" class="app-act app-act-more" popovertarget="presupuesto-{{ $presupuesto->id }}" aria-label="Más acciones del presupuesto {{ $presupuesto->id }}">Más</button>
+                                <div popover id="presupuesto-{{ $presupuesto->id }}" class="app-row-menu app-row-menu-inline">
                                     @if (!empty($presupuesto->user_id) && !empty($presupuesto->user_telefono))
-                                        <a href="{{ route('presupuesto.enviar', ['clienteId' => $presupuesto->user_id, 'presupuestoId' => $presupuesto->id]) }}" data-envio class="app-row-menu-item">Enviar por WhatsApp</a>
-                                        <a href="{{ route('presupuesto.reenviar', ['clienteId' => $presupuesto->user_id, 'presupuestoId' => $presupuesto->id]) }}" data-envio class="app-row-menu-item">Insistir por WhatsApp</a>
+                                        <a href="{{ route('presupuesto.enviar', ['clienteId' => $presupuesto->user_id, 'presupuestoId' => $presupuesto->id]) }}" data-envio title="Enviar por WhatsApp" class="app-row-menu-item"><span><span class="app-row-menu-extra">Enviar por </span>WhatsApp</span></a>
+                                        <a href="{{ route('presupuesto.reenviar', ['clienteId' => $presupuesto->user_id, 'presupuestoId' => $presupuesto->id]) }}" data-envio title="Insistir por WhatsApp" class="app-row-menu-item"><span>Insistir<span class="app-row-menu-extra"> por WhatsApp</span></span></a>
                                     @else
                                         <span class="app-row-menu-note">Sin teléfono para WhatsApp</span>
                                     @endif
                                     @if ($presupuesto->user_email)
-                                        <a href="{{ url("/enviar/correo/presupuesto/{$presupuesto->id}") . ($filtrosUrl ? '?' . http_build_query($filtrosUrl) : '') }}" data-envio class="app-row-menu-item">Enviar por correo <small class="block break-all font-normal text-slate-500">{{ $presupuesto->user_email }}</small></a>
+                                        <a href="{{ url("/enviar/correo/presupuesto/{$presupuesto->id}") . ($filtrosUrl ? '?' . http_build_query($filtrosUrl) : '') }}" data-envio title="Enviar por correo a {{ $presupuesto->user_email }}" class="app-row-menu-item"><span><span class="app-row-menu-extra">Enviar por </span>correo</span> <small class="block break-all font-normal text-slate-500">{{ $presupuesto->user_email }}</small></a>
                                     @else
                                         <span class="app-row-menu-note">Sin correo</span>
                                     @endif

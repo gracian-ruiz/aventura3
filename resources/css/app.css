@@ -594,6 +594,17 @@
 			white-space: nowrap;
 		}
 
+		.app-row-menu-inline .app-row-menu-item { text-transform: capitalize; }
+		.app-row-menu-inline .app-row-menu-extra,
+		.app-row-menu-inline .app-row-menu-item small { display: none; }
+		.app-row-menu-inline .app-row-menu-note {
+			width: auto;
+			min-height: 36px;
+			padding: 0 0.3rem;
+			font-size: 0.82rem;
+			white-space: nowrap;
+		}
+
 		.app-row-menu-inline .app-row-menu-item:hover { background: #f1f5f9; }
 		.app-row-menu-inline .app-row-menu-danger { border-color: #fca5a5; }
 		.app-row-menu-inline .app-row-menu-danger:hover { background: #fee2e2; }
