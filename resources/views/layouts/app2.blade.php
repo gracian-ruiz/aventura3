@@ -17,6 +17,7 @@
 
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @include('layouts.instalable')
     @stack('head')
 </head>
 <body class="font-sans antialiased">
